@@ -1,8 +1,8 @@
 # Referencia de abilities spiral-mcp/*
 
-Generada a partir de los esquemas registrados por el plugin (v1.36.0). Cada ability trae además su descripción completa en la lista de herramientas MCP: léela allí para los detalles. Aquí está la vista de conjunto: método implícito, parámetros obligatorios (**negrita**) y opcionales.
+Generada a partir de los esquemas registrados por el plugin (v1.38.0). Cada ability trae además su descripción completa en la lista de herramientas MCP: léela allí para los detalles. Aquí está la vista de conjunto: método implícito, parámetros obligatorios (**negrita**) y opcionales.
 
-Las abilities de YOOtheme (layouts, `get-yootheme-layout`, áreas del tema, configuración, plantillas, biblioteca, librería online y estilo) solo existen si YOOtheme Pro es el tema activo. En un sitio con Elementor el diseño va por las herramientas `elementor/*` de su MCP, y con Secure Custom Fields la estructura de los campos (grupos, campos, tipos, taxonomías y páginas de opciones) por las `scf/*` que registra SCF; ninguna de las dos está en esta referencia (Spiral solo las envuelve): lee su descripción en la lista de herramientas (ver «Sitios con Elementor» y «Campos personalizados» en `SKILL.md`).
+Las abilities de YOOtheme (layouts, `get-yootheme-layout`, áreas del tema, configuración, plantillas, biblioteca, librería online y estilo) solo existen si YOOtheme Pro es el tema activo, y las de plantillas y estilos globales de Gutenberg (`list-block-templates` … `update-global-styles`), solo con un tema de bloques. En un sitio con Elementor el diseño va por las herramientas `elementor/*` de su MCP, y con Secure Custom Fields la estructura de los campos (grupos, campos, tipos, taxonomías y páginas de opciones) por las `scf/*` que registra SCF; ninguna de las dos está en esta referencia (Spiral solo las envuelve): lee su descripción en la lista de herramientas (ver «Sitios con Elementor» y «Campos personalizados» en `SKILL.md`).
 
 Leyenda: lectura = no cambia nada; escritura = se registra en la auditoría; destructiva = requiere `"confirm": true`.
 
@@ -11,6 +11,7 @@ Leyenda: lectura = no cambia nada; escritura = se registra en la auditoría; des
 - [Contenido, taxonomías y SEO](#contenido-taxonomias-y-seo)
 - [Layouts y elementos](#layouts-y-elementos)
 - [Elementor (widgets clásicos)](#elementor-widgets-clasicos)
+- [Gutenberg: bloques, patrones y temas de bloques](#gutenberg-bloques-patrones-y-temas-de-bloques)
 - [Tema: áreas, configuración, plantillas, biblioteca, widgets y caché](#tema-areas-configuracion-plantillas-biblioteca-widgets-y-cache)
 - [Menús](#menus)
 - [Medios](#medios)
@@ -77,6 +78,29 @@ Leyenda: lectura = no cambia nada; escritura = se registra en la auditoría; des
 | `patch-elementor-data` | escritura | **id** `integer`, **operations** `array`, draft `boolean`, note `string` |
 | `update-elementor-data` | escritura | **id** `integer`, **elements** `array`, convert `boolean`, draft `boolean`, note `string` |
 | `publish-elementor-draft` | escritura | **id** `integer` |
+
+## Gutenberg: bloques, patrones y temas de bloques
+
+| Ability | Tipo | Parámetros |
+|---|---|---|
+| `list-block-types` | lectura | search `string`, category `string` |
+| `get-block-type-schema` | lectura | **name** `string` |
+| `get-block-outline` | lectura | id `integer`, template `string`, template_type `"wp_template" / "wp_template_part"` |
+| `get-block-node` | lectura | id `integer`, template `string`, template_type `"wp_template" / "wp_template_part"`, **path** `string` |
+| `patch-blocks` | escritura | id `integer`, template `string`, template_type `"wp_template" / "wp_template_part"`, **operations** `array` |
+| `list-block-patterns` | lectura | source `"all" / "registered" / "user"`, search `string`, category `string`, status `"any" / "publish" / "draft" / "trash"` |
+| `get-block-pattern` | lectura | name `string`, id `integer` |
+| `create-block-pattern` | escritura | **title** `string`, **content** `string`, synced `boolean`, categories `array`, status `"publish" / "draft"` |
+| `update-block-pattern` | escritura | **id** `integer`, untrash `boolean`, title `string`, content `string`, synced `boolean`, categories `array`, status `"publish" / "draft"` |
+| `delete-block-pattern` | destructiva | **id** `integer`, force `boolean`, **confirm** `boolean` |
+| `insert-block-pattern` | escritura | id `integer`, template `string`, template_type `"wp_template" / "wp_template_part"`, name `string`, pattern_id `integer`, path `string`, as_copy `boolean` |
+| `list-block-templates` | lectura | template_type `"all" / "wp_template" / "wp_template_part"`, area `string` |
+| `get-block-template` | lectura | **id** `string`, template_type `"wp_template" / "wp_template_part"` |
+| `create-block-template` | escritura | template_type `"wp_template" / "wp_template_part"`, **slug** `string`, title `string`, description `string`, **content** `string`, area `string` |
+| `update-block-template` | escritura | **id** `string`, template_type `"wp_template" / "wp_template_part"`, title `string`, description `string`, content `string`, area `string` |
+| `reset-block-template` | destructiva | **id** `string`, template_type `"wp_template" / "wp_template_part"`, **confirm** `boolean` |
+| `get-global-styles` | lectura | merged `boolean` |
+| `update-global-styles` | escritura | settings `object`, styles `object`, mode `"merge" / "replace"`, variation `string` |
 
 ## Tema: áreas, configuración, plantillas, biblioteca, widgets y caché
 
@@ -246,6 +270,8 @@ Leyenda: lectura = no cambia nada; escritura = se registra en la auditoría; des
 | `list-tax-rates` | lectura | class `string` |
 | `update-tax-rates` | escritura | create `array`, update `array`, delete `array`, confirm `boolean` |
 | `list-payment-gateways` | lectura | — |
+| `get-pricing-settings` | lectura | search `string` |
+| `update-pricing-settings` | escritura | **values** `object` |
 
 ## Pedidos y clientes (WooCommerce)
 

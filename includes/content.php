@@ -349,7 +349,7 @@ add_action( 'wp_abilities_api_init', function () {
 	// Campos ampliados de create-content y update-content.
 	$fields = array(
 		'title'          => array( 'type' => 'string' ),
-		'content'        => array( 'type' => 'string', 'description' => 'HTML o bloques de Gutenberg. En contenido de YOOtheme solo es el HTML de respaldo: el diseño se edita con las abilities de layout. En una página construida con Elementor ("builder": "elementor") no se admite: su diseño se edita con spiral-mcp/patch-elementor-data (widgets clásicos) o elementor/* (V4).' ),
+		'content'        => array( 'type' => 'string', 'description' => 'HTML o bloques de Gutenberg (reemplaza todo el contenido; para cambiar solo algunos bloques usa spiral-mcp/get-block-outline y spiral-mcp/patch-blocks). En contenido de YOOtheme solo es el HTML de respaldo: el diseño se edita con las abilities de layout. En una página construida con Elementor ("builder": "elementor") no se admite: su diseño se edita con spiral-mcp/patch-elementor-data (widgets clásicos) o elementor/* (V4).' ),
 		'excerpt'        => array( 'type' => 'string' ),
 		'status'         => array( 'type' => 'string', 'enum' => spiral_mcp_statuses(), 'description' => 'draft (borrador), pending, private, publish, o future/publish con "date" futura para programar.' ),
 		'slug'           => array( 'type' => 'string' ),
@@ -449,7 +449,7 @@ add_action( 'wp_abilities_api_init', function () {
 	/* 2. Leer contenido -------------------------------------------------- */
 	spiral_mcp_register_ability( 'spiral-mcp/get-content', array(
 		'label'               => 'Obtener contenido',
-		'description'         => 'Devuelve la ficha completa de una página, entrada u otro contenido: título, estado, extracto, contenido en bruto, padre, orden, plantilla, autor, fecha (date local y date_gmt), comentarios, términos por taxonomía, imagen destacada (id y path_relative) y metas permitidos. Si "builder" es "yootheme", "content" es solo el HTML de respaldo; para el diseño usa spiral-mcp/get-layout-outline o spiral-mcp/get-yootheme-layout. Si es "elementor", el diseño está en los datos de Elementor y "content" no se muestra en la web: léelo con spiral-mcp/get-elementor-outline y edítalo con spiral-mcp/patch-elementor-data (widgets clásicos; "elementor" trae versión, tipo de plantilla y si tienes un borrador); los elementos V4 van por las herramientas elementor/* de su MCP.',
+		'description'         => 'Devuelve la ficha completa de una página, entrada u otro contenido: título, estado, extracto, contenido en bruto, padre, orden, plantilla, autor, fecha (date local y date_gmt), comentarios, términos por taxonomía, imagen destacada (id y path_relative) y metas permitidos. "blocks": true = el contenido son bloques de Gutenberg: para editarlo por partes usa spiral-mcp/get-block-outline y spiral-mcp/patch-blocks. Si "builder" es "yootheme", "content" es solo el HTML de respaldo; para el diseño usa spiral-mcp/get-layout-outline o spiral-mcp/get-yootheme-layout. Si es "elementor", el diseño está en los datos de Elementor y "content" no se muestra en la web: léelo con spiral-mcp/get-elementor-outline y edítalo con spiral-mcp/patch-elementor-data (widgets clásicos; "elementor" trae versión, tipo de plantilla y si tienes un borrador); los elementos V4 van por las herramientas elementor/* de su MCP.',
 		'category'            => 'spiral-mcp-content',
 		'input_schema'        => array(
 			'type'       => 'object',
@@ -471,6 +471,7 @@ add_action( 'wp_abilities_api_init', function () {
 				'excerpt'      => $post->post_excerpt,
 				'content'      => $html,
 				'has_yootheme' => null !== $layout,
+				'blocks'       => null === $layout && has_blocks( $html ),
 			) );
 		},
 		'meta'                => spiral_mcp_meta( true, false, true ),

@@ -59,6 +59,16 @@ function spiral_mcp_yootheme_active() {
 }
 
 /**
+ * ¿El tema activo es un tema de bloques (Full Site Editing)? Decide si se registran las abilities
+ * de plantillas, partes de plantilla y estilos globales ('requires' => 'block_theme').
+ * Filtro spiral_mcp_block_theme_active.
+ */
+function spiral_mcp_block_theme_active() {
+	$active = function_exists( 'wp_is_block_theme' ) && wp_is_block_theme();
+	return (bool) apply_filters( 'spiral_mcp_block_theme_active', $active );
+}
+
+/**
  * Requisitos que puede declarar una ability con 'requires' en spiral_mcp_register_ability():
  * slug => [ 'active' => se cumple, 'label' => nombre, 'reason' => texto para el administrador ].
  * Una ability cuyo requisito no se cumple no se registra (el agente no la ve) y en Ajustes >
@@ -75,6 +85,11 @@ function spiral_mcp_requirements() {
 			'active' => spiral_mcp_elementor_active(),
 			'label'  => 'Elementor',
 			'reason' => 'Elementor no está activo: no se registran y el agente no las ve.',
+		),
+		'block_theme' => array(
+			'active' => spiral_mcp_block_theme_active(),
+			'label'  => 'Tema de bloques',
+			'reason' => 'El tema activo no es un tema de bloques (FSE, con templates/*.html): no tiene plantillas ni estilos globales editables, así que no se registran. Los bloques y patrones de los contenidos sí funcionan con cualquier tema.',
 		),
 	);
 }

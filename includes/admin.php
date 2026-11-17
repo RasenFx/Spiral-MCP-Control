@@ -326,7 +326,14 @@ function spiral_mcp_admin_render_abilities() {
 			?>
 			<h2><label><input type="checkbox" class="spiral-mcp-cat-toggle" data-target="<?php echo esc_attr( $cat_id ); ?>" <?php checked( $all_on ); ?>> <?php echo esc_html( spiral_mcp_admin_category_label( $cat ) ); ?></label> <span class="description">(<?php echo (int) count( $items ); ?>)</span></h2>
 			<?php if ( ! empty( $external[ $cat ] ) ) : ?>
-				<p class="description">Herramientas del MCP de Elementor (wp-admin > Elementor > Elementor MCP), que Elementor registra y publica por su cuenta. Spiral-MCP les añade sus permisos por grupo (content, design, media), el registro de actividad y la purga automática de caché. Una desactivada aquí deja de publicarse en el MCP y responde 403 si se llama igualmente.</p>
+				<?php
+				// Filtro spiral_mcp_external_notes: categoría => texto (cada módulo que envuelve abilities de otro plugin pone el suyo).
+				$notes = (array) apply_filters( 'spiral_mcp_external_notes', array(
+					'elementor' => 'Herramientas del MCP de Elementor (wp-admin > Elementor > Elementor MCP), que Elementor registra y publica por su cuenta. Spiral-MCP les añade sus permisos por grupo (content, design, media), el registro de actividad y la purga automática de caché. Una desactivada aquí deja de publicarse en el MCP y responde 403 si se llama igualmente.',
+				) );
+				$note  = $notes[ $cat ] ?? 'Herramientas que registra otro plugin por su cuenta. Spiral-MCP les añade sus permisos por grupo, el registro de actividad, snapshots antes de cada cambio y "confirm" en las destructivas. Una desactivada aquí deja de publicarse en el MCP y responde 403 si se llama igualmente.';
+				?>
+				<p class="description"><?php echo esc_html( $note ); ?></p>
 			<?php endif; ?>
 			<table class="widefat striped" id="<?php echo esc_attr( $cat_id ); ?>">
 				<tbody>

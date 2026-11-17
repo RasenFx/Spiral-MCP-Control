@@ -2,6 +2,31 @@
 
 Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://semver.org/lang/es/).
 
+## [1.38.0] — 2026-11-17 · Gutenberg: bloques, patrones y temas de bloques
+
+Probado con WordPress 7.1.4, el plugin Gutenberg 24.4.1 y el rol del agente; FSE con Twenty Twenty-Five (simulado en CLI).
+
+### Añadido
+- `includes/blocks.php` (categoría `spiral-mcp-blocks`). **Bloques**: `list-block-types` y `get-block-type-schema` (atributos, supports, estilos, variaciones, dónde puede ir, un marcado de referencia para los bloques estáticos comunes del núcleo y un ejemplo real del sitio); `get-block-outline`, `get-block-node` y `patch-blocks` (JSON Patch sobre `parse_blocks()` de un contenido, un patrón propio o una plantilla; "value" puede ser marcado de bloques en las posiciones de lista; `innerContent` se ajusta solo; atómico; revisión o snapshot; avisos de bloques no registrados, atributos no válidos y padres no permitidos; 403 si el HTML perdería algo con kses sin `unfiltered_html`). Rechaza las páginas de YOOtheme y Elementor.
+- **Patrones**: `list-block-patterns` (registrados y propios), `get-block-pattern`, `create-block-pattern`, `update-block-pattern` (también `untrash`), `delete-block-pattern` (`confirm`, papelera o `force`; devuelve los contenidos que lo usan) e `insert-block-pattern` (copia o referencia `core/block` a un patrón sincronizado).
+- **Temas de bloques** (requisito nuevo `block_theme`, `spiral_mcp_block_theme_active()`): `list-block-templates`, `get-block-template`, `create-block-template`, `update-block-template`, `reset-block-template` (`confirm`), `get-global-styles` (usuario, variaciones y resultado combinado) y `update-global-styles` (mezcla, reemplazo o variación). Snapshots `block_template` y `global_styles`.
+- `get-content` devuelve `blocks: true` cuando el contenido son bloques; las descripciones de `get-content`, `update-content` y `content` remiten a las abilities de bloques.
+- `tests/smoke.sh`: sección de Gutenberg (bloques, patch, rechazos, patrones).
+- Skill: convención y recetas de Gutenberg, referencia regenerada.
+
+## [1.37.0] — 2026-11-12 · Precios dinámicos con Advanced Dynamic Pricing for WooCommerce
+
+Probado con Advanced Dynamic Pricing and Discount Rules for WooCommerce 5.0.0 (AlgolPlus, versión gratuita) y el rol del agente.
+
+### Añadido
+- `includes/adp.php`, solo si el plugin y WooCommerce están activos. **Reglas**: las 18 abilities `adp/*` que registra el plugin (`rules-list`, `rule-get`, `reference-get`, `guide-get`, una `rule-<tipo>` por tipo de regla —descuento de producto, por cantidad, por rol, de carrito, regalo, BOGO, set, combo—, `rule-create`, `rule-set-status`, `rule-set-priority`, `rule-delete`) pasan por Spiral con el filtro del core `wp_register_ability_args`, como las de Elementor y SCF: grupo `shop`, permiso nativo del plugin (`manage_woocommerce`) o `edit_others_posts` (el rol del agente no tiene `manage_woocommerce`), auditoría (tipo `adp_rule`), snapshot de cada regla antes de tocarla (kind `adp_rule`: la fila entera de `wdp_rules`; el de una regla recién creada la borra al restaurarlo y el de una borrada la recupera), `"confirm": true` en `adp/rule-delete`, `wp_kses_post` en los textos visibles (mensajes, etiquetas, nombres de cupón) sin `unfiltered_html`, purga de las cachés de página tras cada cambio y catálogo de Ajustes > Spiral-MCP. Un cambio que el plugin rechaza (nombre no encontrado, función de la versión Pro) no deja snapshot.
+- **Ajustes** (categoría `spiral-mcp-shop`, grupo `shop`, nativa `edit_theme_options`): `get-pricing-settings` (versión, si es Pro, número de reglas y cada ajuste con su tipo, valor, valor por defecto y opciones; `search` filtra) y `update-pricing-settings` (`values` = {clave: valor}; valida todo con las clases de opción del plugin antes de guardar; snapshot kind `adp_settings`). `uninstall_remove_data` queda fuera.
+- `tests/smoke.sh`: sección de precios dinámicos (ajustes con validación y restauración; regla creada, editada, con tramos, activada, por lote, rechazo de una función Pro sin dejar snapshot, restauración, `confirm` al borrar, recuperar la regla borrada).
+- Skill: descripción, convención «Precios dinámicos (ADP)», receta «Tienda: descuentos y precios por cantidad (Advanced Dynamic Pricing)», errores nuevos, referencia regenerada.
+
+### Cambiado
+- Ajustes > Spiral-MCP > Abilities: el texto de las categorías de otro plugin sale del filtro `spiral_mcp_external_notes` (categoría => texto) con uno genérico por defecto; antes las de SCF mostraban el de Elementor.
+
 ## [1.36.0] — 2026-11-09 · Compatibilidad con YOOtheme 5.0.54
 
 Probado de YOOtheme 5.0.53 a 5.0.54 en el sitio de pruebas: la prueba de humo da el mismo resultado antes y después de actualizar el tema.

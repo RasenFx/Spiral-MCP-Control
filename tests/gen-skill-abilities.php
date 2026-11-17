@@ -32,6 +32,7 @@ $titles = array(
 	'spiral-mcp-content'   => 'Contenido, taxonomías y SEO',
 	'spiral-mcp-layout'    => 'Layouts y elementos',
 	'spiral-mcp-elementor' => 'Elementor (widgets clásicos)',
+	'spiral-mcp-blocks'    => 'Gutenberg: bloques, patrones y temas de bloques',
 	'spiral-mcp-theme'     => 'Tema: áreas, configuración, plantillas, biblioteca, widgets y caché',
 	'spiral-mcp-menus'     => 'Menús',
 	'spiral-mcp-media'     => 'Medios',

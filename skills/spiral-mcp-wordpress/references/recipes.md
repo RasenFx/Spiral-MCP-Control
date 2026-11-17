@@ -29,6 +29,7 @@ Pasos probados para las tareas habituales. Todas siguen el flujo de `SKILL.md`: 
 - [Tienda: producto con variaciones (tallas, colores)](#tienda-producto-con-variaciones-tallas-colores)
 - [Tienda: abrirla (moneda, envíos, impuestos)](#tienda-abrirla-moneda-envíos-impuestos)
 - [Tienda: cupones](#tienda-cupones)
+- [Tienda: descuentos y precios por cantidad (Advanced Dynamic Pricing)](#tienda-descuentos-y-precios-por-cantidad-advanced-dynamic-pricing)
 - [Tienda: pedidos y reembolsos](#tienda-pedidos-y-reembolsos)
 - [Instalar un plugin](#instalar-un-plugin)
 - [Idiomas: preparar un sitio multilingüe (Polylang)](#idiomas-preparar-un-sitio-multilingüe-polylang)
@@ -39,6 +40,10 @@ Pasos probados para las tareas habituales. Todas siguen el flujo de `SKILL.md`: 
 - [Elementor clásico: añadir un widget (image-carousel)](#elementor-clásico-añadir-un-widget-image-carousel)
 - [Elementor V4: crear una página con su MCP](#elementor-v4-crear-una-página-con-su-mcp)
 - [Elementor V4: cambiar elementos atómicos](#elementor-v4-cambiar-elementos-atómicos)
+- [Gutenberg: editar una página de bloques](#gutenberg-editar-una-página-de-bloques)
+- [Gutenberg: crear una página con bloques](#gutenberg-crear-una-página-con-bloques)
+- [Gutenberg: patrones reutilizables](#gutenberg-patrones-reutilizables)
+- [Tema de bloques: cabecera, pie, plantillas y estilos globales](#tema-de-bloques-cabecera-pie-plantillas-y-estilos-globales)
 - [Deshacer un cambio](#deshacer-un-cambio)
 
 ## Crear una página nueva a partir de otra
@@ -334,6 +339,27 @@ Una tienda nueva arranca en modo "próximamente": los visitantes ven una página
 
 `create-coupon {"fields": {"code": "BIENVENIDA10", "discount_type": "percent", "amount": "10", "individual_use": true, "usage_limit_per_user": 1, "date_expires": "2026-12-31T23:59:59"}}`. Funciona en cuanto se crea: confirma el código y las condiciones con el usuario antes. `list-coupons` muestra los usos; `delete-coupon` con `"confirm": true` lo desactiva (papelera).
 
+## Tienda: descuentos y precios por cantidad (Advanced Dynamic Pricing)
+
+Necesita el plugin Advanced Dynamic Pricing for WooCommerce activo (si no, no existen las herramientas `adp/*` ni `get-pricing-settings`). Sus reglas rebajan los precios solas, sin cupón: no cambies `sale_price` producto a producto para una promoción que es una regla.
+
+1. Mira qué hay y qué permite el sitio: `adp/rules-list` y `adp/reference-get` (`pro_active`, tipos de regla, roles, métodos de envío y de pago, moneda). Si la petición no es un descuento simple («3x2», «compra X y llévate Y», «3 por 30 €»), lee `adp/guide-get {"topic": "overview"}`: peticiones parecidas son tipos de regla distintos.
+2. Comprueba los nombres: `list-products {"search": "Gorra"}` o `list-terms {"taxonomy": "product_cat"}`. Las herramientas reciben el nombre o el SKU, no el ID; si no existe, responden `adp_target_not_found` y no guardan nada.
+3. Crea la regla (queda desactivada):
+   - Un 15 % a una categoría: `adp/rule-product-discount {"filter_type": "category", "filter_value": "Accesorios", "discount_type": "percentage", "discount_value": 15, "title": "Accesorios -15 %"}`.
+   - Precios por cantidad: `adp/rule-bulk-discount {"filter_type": "product", "filter_value": "Gorra", "discount_type": "percentage", "ranges": [{"from": 3, "to": 5, "value": 5}, {"from": 6, "value": 10}]}` (`ranges` es siempre la lista completa).
+   - Mayoristas: `adp/rule-role-discount {"role_name": "wholesale", "discount_type": "percentage", "discount_value": 20}`.
+   - Envío gratis desde 50: `adp/rule-cart-discount {"discount_type": "free_shipping", "min_subtotal": 50}`.
+   - Regalo o 2x1: `adp/rule-gift` y `adp/rule-bogo-free`.
+   - Solo unas fechas o días: añade `date_from` / `date_to` (`YYYY-MM-DD`) o `days_of_week` a cualquiera.
+4. Revisa con `adp/rule-get {"rule_id": N}` (`details` y `target_names`) y cuéntale al usuario qué hace la regla. Cuando lo confirme, actívala: `adp/rule-set-status {"rule_id": N, "enabled": true}`. Los precios cambian al momento en toda la tienda.
+5. Comprueba un producto afectado con `inspect-page` o la URL de `get-preview-url`: el precio sale tachado con el nuevo al lado. Si varias reglas tocan el mismo producto, se aplican por `priority` ascendente (`adp/rule-set-priority`).
+6. Cambiar una regla: la misma herramienta con `rule_id` y solo los campos que cambian. Terminar una promoción: `adp/rule-set-status` con `enabled: false` (mejor que borrar). Borrar: `adp/rule-delete {"rule_id": N, "confirm": true}`.
+7. Ajustes generales (tabla de precios por cantidad en la ficha, precio tachado en el carrito, qué pasa con los productos ya en oferta): `get-pricing-settings {"search": "bulk"}` y `update-pricing-settings {"values": {"show_matched_bulk_table": true}}`.
+8. Deshacer: `restore-snapshot` con el `snapshot_id` de cada herramienta `adp/rule-*` (kind `adp_rule`: devuelve la regla entera a como estaba; el de una regla recién creada la borra, el de `adp/rule-delete` la recupera) o el de `update-pricing-settings` (kind `adp_settings`).
+
+Lo que es de la versión Pro (`adp/reference-get` → `pro_only`) responde `adp_pro_required` en un sitio con la gratuita: sets («3 por 30 €»), combos, colecciones de productos, mensajes y etiquetas de oferta. No insistas: propón la alternativa gratuita más cercana o díselo al usuario.
+
 ## Tienda: pedidos y reembolsos
 
 Exigen el permiso `spiral_mcp_orders`, que el agente no tiene por defecto: si recibes 403, dile al usuario que un administrador puede darlo en Ajustes > Spiral-MCP > Permisos del agente. Hay datos personales: muestra solo lo necesario.
@@ -430,6 +456,49 @@ Solo para los elementos que `get-elementor-outline` marca `[V4]`; los clásicos 
 3. Cambios puntuales: `elementor/manage-elements {"post_id": <id>, "operations": [...]}` (varias operaciones en una llamada). Secciones nuevas: `elementor/build-composition` con `parent_id`.
 4. En una página publicada los cambios quedan como borrador de Elementor: compruébalos con `elementor/create-preview-link` y publícalos con `elementor/publish-document`.
 5. Si `manage-elements` responde `elementor_v3_not_supported`, el elemento es clásico: usa `patch-elementor-data` de spiral-mcp con ese mismo `id`.
+
+## Gutenberg: editar una página de bloques
+
+1. `get-content {"id": 12}`: `"builder": "none"` y `"blocks": true`.
+2. `get-block-outline {"id": 12}`: rutas y extractos (`/1  core/heading — Servicios`).
+3. `get-block-node {"id": 12, "path": "/1"}`: mira `innerHTML` y `attrs` reales.
+4. `patch-blocks`:
+   ```json
+   {"id": 12, "operations": [
+     {"op": "test", "path": "/1/blockName", "value": "core/heading"},
+     {"op": "replace", "path": "/1/innerHTML", "value": "<h2 class=\"wp-block-heading\">Nuestros servicios</h2>"},
+     {"op": "add", "path": "/2", "value": "<!-- wp:paragraph -->\n<p>Texto nuevo debajo del título.</p>\n<!-- /wp:paragraph -->"},
+     {"op": "remove", "path": "/6"}
+   ]}
+   ```
+   Las rutas se evalúan tras las operaciones anteriores: al insertar en `/2`, lo que era `/5` pasa a `/6`.
+5. Revisa `warnings`, `inspect-page {"id": 12}` y cuenta `undo_revision_id` (`restore-revision`).
+
+## Gutenberg: crear una página con bloques
+
+1. Para cada tipo de bloque que vayas a usar, `get-block-type-schema {"name": "core/columns"}`: copia `markup_example` (o `site_example`, el marcado real de ese bloque en el sitio).
+2. `create-content {"title": "Servicios", "status": "draft", "content": "<!-- wp:heading -->…<!-- /wp:heading -->\n\n<!-- wp:columns -->…"}` con los bloques separados por una línea en blanco.
+3. `get-block-outline` para comprobar la estructura y `patch-blocks` para retocar.
+4. `inspect-page`, `get-preview-url` y, cuando el usuario lo apruebe, `update-content {"status": "publish"}`.
+
+Imágenes: sube con `upload-media` y usa su `id` y su URL en el bloque `core/image` (`"id"` en el comentario y `class="wp-image-<id>"` en el `img`). Botones: `core/buttons` con `core/button` dentro; enlaces internos relativos (`/contacto/`).
+
+## Gutenberg: patrones reutilizables
+
+- Usar uno del tema: `list-block-patterns {"source": "registered", "search": "hero"}` → `insert-block-pattern {"id": 12, "name": "<name>", "path": "/0"}` → adapta los textos con `patch-blocks`.
+- Crear uno propio (p. ej. una llamada a la acción para varias páginas): `create-block-pattern {"title": "CTA presupuesto", "content": "<marcado>", "synced": true}` → `insert-block-pattern {"id": 12, "pattern_id": 88}`. Cambiar el patrón (`patch-blocks {"id": 88, …}`) cambia todas las páginas que lo usan; con `"as_copy": true` se inserta una copia independiente.
+- Borrar: `delete-block-pattern {"id": 88, "confirm": true}` devuelve `used_in`; las páginas que lo usan quedarían con un bloque roto: sustitúyelo antes.
+
+## Tema de bloques: cabecera, pie, plantillas y estilos globales
+
+Solo si tienes `list-block-templates` (tema de bloques activo, p. ej. Twenty Twenty-Five).
+
+1. `list-block-templates {"template_type": "wp_template_part"}`: `header`, `footer`… (`source: "theme"` = sin cambios).
+2. `get-block-outline {"template": "twentytwentyfive//header", "template_type": "wp_template_part"}`. Si sale un único `core/pattern {slug=…}`, el contenido está en ese patrón: `get-block-pattern {"name": "<slug>"}` y reemplaza el bloque por su `content` (`{"op": "replace", "path": "/0", "value": "<content>"}`) junto con tus cambios.
+3. `patch-blocks` con el mismo `template`: la primera vez crea la copia personalizada (`customized: true`) y siempre deja `snapshot_id`.
+4. Plantillas por tipo de página: `create-block-template {"slug": "page-contacto", "content": "<!-- wp:template-part {\"slug\":\"header\",\"area\":\"header\"} /-->\n\n<!-- wp:post-content /-->\n\n<!-- wp:template-part {\"slug\":\"footer\",\"area\":\"footer\"} /-->"}`.
+5. Colores y tipografía: `get-global-styles {"merged": true}` (slugs de la paleta y fuentes) → `update-global-styles {"styles": {"color": {"background": "var:preset|color|accent-1"}}}` o `{"variation": "<título>"}`. Se ve al momento, sin recompilar.
+6. Volver atrás: `reset-block-template {"id", "confirm": true}` o `restore-snapshot`.
 
 ## Deshacer un cambio
 

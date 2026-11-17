@@ -310,6 +310,20 @@ call "$MIN" POST spiral-mcp/create-content '{"type":"page","title":"sec-a201"}'
 expect A2-01 "create-content sin capacidad de grupo" 403
 [ "$STATUS" = 200 ] && POST_IDS="$POST_IDS $(jget id)"
 
+# A2-01b: las abilities adp/* de Advanced Dynamic Pricing (envueltas por Spiral) exigen spiral_mcp_shop.
+call "$MIN" GET adp/rules-list
+if [ "$STATUS" = 404 ]; then
+	skip "A2-01b adp/rules-list no registrada (Advanced Dynamic Pricing inactivo)"
+else
+	expect A2-01b "adp/rules-list sin spiral_mcp_shop" 403
+	call "$MIN" POST adp/rule-cart-discount '{"discount_type":"percentage","discount_value":99,"enabled":true,"title":"sec-a201b"}'
+	expect A2-01b "adp/rule-cart-discount sin spiral_mcp_shop" 403
+	call "$SUB" GET adp/rules-list
+	expect A2-01b "adp/rules-list como suscriptor" 403
+	call "$MIN" GET spiral-mcp/get-pricing-settings
+	expect A2-01b "get-pricing-settings sin spiral_mcp_shop" 403
+fi
+
 # A2-02: grupos excluidos por defecto (cache, plugins, orders).
 set_caps '{"spiral_mcp_cache":false,"spiral_mcp_plugins":false,"spiral_mcp_orders":false}'
 call "$AGENTE" POST spiral-mcp/update-cache-settings '{"settings":{}}'

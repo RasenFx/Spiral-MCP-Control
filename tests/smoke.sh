@@ -127,7 +127,9 @@ for name in list-content get-content create-content update-content get-yootheme-
 	list-revisions restore-revision list-taxonomies list-terms create-term update-term delete-term \
 	get-seo update-seo get-site-settings update-site-settings get-custom-css update-custom-css \
 	get-theme-style list-style-variables update-theme-style get-style-status mark-style-compiled \
-	get-preview-url revoke-preview-url inspect-page 	list-elementor-widgets get-elementor-widget-schema get-elementor-data get-elementor-outline get-elementor-texts get-elementor-node patch-elementor-data update-elementor-data publish-elementor-draft; do
+	get-preview-url revoke-preview-url inspect-page 	list-elementor-widgets get-elementor-widget-schema get-elementor-data get-elementor-outline get-elementor-texts get-elementor-node patch-elementor-data update-elementor-data publish-elementor-draft \
+	list-block-types get-block-type-schema get-block-outline get-block-node patch-blocks list-block-patterns get-block-pattern \
+	create-block-pattern update-block-pattern delete-block-pattern insert-block-pattern; do
 	case "$BODY" in
 		*"\"spiral-mcp\\/$name\""* | *"\"spiral-mcp/$name\""*) ;;
 		*) ko "registrada spiral-mcp/$name" ;;
@@ -730,6 +732,87 @@ else
 	ok 'tienda: WooCommerce no está activo (se omite)'
 fi
 
+# Precios dinámicos con Advanced Dynamic Pricing for WooCommerce (solo si está activo). Las reglas van por las
+# abilities adp/* del plugin envueltas por Spiral (permiso de tienda, confirm, snapshot); los ajustes, por las de Spiral.
+call GET spiral-mcp/get-pricing-settings
+if [ "$STATUS" = 200 ]; then
+	check 'get-pricing-settings' 200 plugin.version settings.0.key
+	ADP_PRO=$(jget plugin.pro_active)
+	call GET spiral-mcp/get-pricing-settings '{"search":"discount_for_onsale"}'
+	eq 'get-pricing-settings: búsqueda' 'settings.0.type' enum
+	ADP_ONSALE=$(jget settings.0.value)
+	call POST spiral-mcp/update-pricing-settings '{"values":{"discount_for_onsale":"tal vez"}}'
+	printf '%s' "$BODY" | grep -q spiral_mcp_bad_value && ok 'update-pricing-settings: valida las opciones de lista' || ko 'update-pricing-settings debería rechazar un valor fuera de choices'
+	call POST spiral-mcp/update-pricing-settings '{"values":{"uninstall_remove_data":true}}'
+	printf '%s' "$BODY" | grep -q spiral_mcp_bad_key && ok 'update-pricing-settings: no toca el borrado al desinstalar' || ko 'update-pricing-settings no debería cambiar uninstall_remove_data'
+	call POST spiral-mcp/update-pricing-settings '{"values":{"discount_for_onsale":"discount_regular","show_category_bulk_table":"true"}}'
+	if check 'update-pricing-settings' 200 snapshot_id changed.discount_for_onsale.to; then
+		ADP_SET_SNAPSHOT=$(jget snapshot_id)
+		call POST spiral-mcp/restore-snapshot "{\"id\":$ADP_SET_SNAPSHOT,\"confirm\":true,\"include_later\":true}"
+		check 'restore-snapshot adp_settings' 200 restored
+		call GET spiral-mcp/get-pricing-settings '{"search":"discount_for_onsale"}'
+		eq 'restore-snapshot: ajuste como estaba' 'settings.0.value' "$ADP_ONSALE"
+	fi
+	call GET adp/reference-get
+	check 'adp/reference-get (envuelta por Spiral)' 200 rule_types roles currency
+	call GET adp/guide-get '{"topic":"bulk_discount"}'
+	check 'adp/guide-get' 200 guide how_to_read
+	call POST spiral-mcp/create-product '{"fields":{"name":"Smoke ADP Gorra","regular_price":"20","sku":"SMOKE-ADP-1","status":"publish"}}'
+	if check 'create-product para la regla' 200 id; then
+		ADP_PROD=$(jget id)
+		call POST adp/rule-product-discount '{"filter_type":"product","filter_value":"Smoke ADP Gorra","discount_type":"percentage","discount_value":10,"title":"Smoke ADP 10"}'
+		if check 'adp/rule-product-discount crea la regla' 200 rule_id snapshot_id details.product_adjustments; then
+			ADP_RULE=$(jget rule_id)
+			ADP_SNAP_NEW=$(jget snapshot_id)
+			eq 'adp/rule-product-discount: desactivada al crear' enabled false
+			call POST adp/rule-product-discount "{\"rule_id\":$ADP_RULE,\"discount_value\":25}"
+			check 'adp/rule-product-discount edita' 200 snapshot_id && eq 'regla: 25 %' details.product_adjustments.total.value 25
+			ADP_SNAP_UPD=$(jget snapshot_id)
+			call POST adp/rule-bulk-discount "{\"rule_id\":$ADP_RULE,\"discount_type\":\"percentage\",\"ranges\":[{\"from\":3,\"to\":5,\"value\":5},{\"from\":6,\"value\":10}]}"
+			check 'adp/rule-bulk-discount añade tramos' 200 snapshot_id details.bulk_adjustments.ranges
+			call POST adp/rule-set-status "{\"rule_id\":$ADP_RULE,\"enabled\":true}"
+			check 'adp/rule-set-status' 200 snapshot_id && eq 'regla activa' enabled true
+			call POST adp/rule-set-priority "{\"rule_id\":$ADP_RULE,\"priority\":7}"
+			check 'adp/rule-set-priority' 200 snapshot_id priority
+			call POST adp/rule-set-status "{\"rule_ids\":[$ADP_RULE,999999],\"enabled\":false}"
+			check 'adp/rule-set-status por lote' 200 "snapshot_ids.$ADP_RULE" results.1.error
+			call GET adp/rules-list '{"search":"Smoke ADP"}'
+			eq 'adp/rules-list: la regla aparece' total 1
+			if [ "$ADP_PRO" = false ]; then
+				call POST adp/rule-product-discount "{\"rule_id\":$ADP_RULE,\"price_formula\":\"{price}*0.9\"}"
+				check 'adp: una función Pro se rechaza sin Pro' 403
+				call GET spiral-mcp/list-snapshots "{\"kind\":\"adp_rule\",\"ref\":\"$ADP_RULE\"}"
+				eq 'adp: un cambio rechazado no deja snapshot' total 6
+			fi
+			call POST spiral-mcp/restore-snapshot "{\"id\":$ADP_SNAP_UPD,\"confirm\":true,\"include_later\":true}"
+			check 'restore-snapshot adp_rule' 200 restored rule_id
+			call GET adp/rule-get "{\"rule_id\":$ADP_RULE}"
+			eq 'restore-snapshot: vuelve al 10 %' details.product_adjustments.total.value 10
+			eq 'restore-snapshot: sin tramos' kinds '["product_discount"]'
+			call POST adp/rule-delete "{\"rule_id\":$ADP_RULE}"
+			printf '%s' "$BODY" | grep -q spiral_mcp_confirm && ok 'adp/rule-delete exige confirm (Spiral)' || ko 'adp/rule-delete sin confirm no debería borrar'
+			call POST adp/rule-delete "{\"rule_id\":$ADP_RULE,\"confirm\":true}"
+			check 'adp/rule-delete con confirm' 200 deleted snapshot_id
+			ADP_SNAP_DEL=$(jget snapshot_id)
+			call GET adp/rule-get "{\"rule_id\":$ADP_RULE}"
+			check 'adp/rule-get: regla borrada' 404
+			call POST spiral-mcp/restore-snapshot "{\"id\":$ADP_SNAP_DEL,\"confirm\":true}"
+			check 'restore-snapshot recupera la regla borrada' 200 restored
+			call GET adp/rule-get "{\"rule_id\":$ADP_RULE}"
+			check 'adp/rule-get: regla recuperada' 200 id
+			# El snapshot de la creación es "no existía": restaurarlo la borra (limpieza).
+			call POST spiral-mcp/restore-snapshot "{\"id\":$ADP_SNAP_NEW,\"confirm\":true,\"include_later\":true}"
+			check 'restore-snapshot de la creación borra la regla' 200 restored
+			call GET adp/rules-list '{"search":"Smoke ADP"}'
+			eq 'limpieza: sin reglas smoke' total 0
+		fi
+		call POST spiral-mcp/delete-product "{\"id\":$ADP_PROD,\"force\":true,\"confirm\":true}"
+		check 'limpieza: producto de la regla' 200 deleted
+	fi
+else
+	ok 'precios dinámicos: Advanced Dynamic Pricing no está activo (se omite)'
+fi
+
 # Idiomas con Polylang (solo si está activo y tiene al menos dos idiomas).
 call GET spiral-mcp/list-languages
 if [ "$STATUS" = 200 ] && [ "$(jget 'languages.#')" -ge 2 ]; then
@@ -1101,6 +1184,49 @@ if [ "$STATUS" = 200 ]; then
 else
 	ok 'Elementor: no está activo (se omiten los widgets clásicos)'
 fi
+
+# --- Gutenberg: bloques y patrones ---------------------------------------
+# El usuario del smoke es el rol del agente (sin unfiltered_html).
+call GET spiral-mcp/list-block-types '{"search":"heading"}'
+check 'list-block-types' 200 total types.0.name
+call GET spiral-mcp/get-block-type-schema '{"name":"core/group"}'
+check 'get-block-type-schema (core/group)' 200 attributes supports markup_example
+call POST spiral-mcp/create-content '{"title":"Smoke Spiral bloques","content":"<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Smoke</h2>\n<!-- /wp:heading -->\n\n<!-- wp:group {\"layout\":{\"type\":\"constrained\"}} -->\n<div class=\"wp-block-group\"><!-- wp:paragraph -->\n<p>Uno</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:group -->"}'
+check 'create-content con bloques' 200 id
+BL_ID=$(jget id)
+if [ -n "$BL_ID" ]; then
+	call GET spiral-mcp/get-content "{\"id\":$BL_ID}"
+	eq 'get-content: blocks' blocks true
+	call GET spiral-mcp/get-block-outline "{\"id\":$BL_ID}"
+	eq 'get-block-outline' blocks 3
+	call POST spiral-mcp/patch-blocks "{\"id\":$BL_ID,\"operations\":[{\"op\":\"replace\",\"path\":\"/0/attrs/level\",\"value\":3},{\"op\":\"replace\",\"path\":\"/0/innerHTML\",\"value\":\"<h3 class=\\\"wp-block-heading\\\">Smoke</h3>\"},{\"op\":\"add\",\"path\":\"/1/innerBlocks/-\",\"value\":\"<!-- wp:paragraph -->\n<p>Dos</p>\n<!-- /wp:paragraph -->\"}]}"
+	check 'patch-blocks' 200 revision_id warnings
+	call GET spiral-mcp/get-block-node "{\"id\":$BL_ID,\"path\":\"/1\"}"
+	eq 'patch-blocks: hijo añadido al grupo' 'node.innerBlocks.#' 2
+	call POST spiral-mcp/patch-blocks "{\"id\":$BL_ID,\"operations\":[{\"op\":\"test\",\"path\":\"/0/attrs/level\",\"value\":2}]}"
+	[ "$STATUS" = 400 ] && ok 'patch-blocks: test que no coincide se rechaza' || ko 'patch-blocks: test que no coincide'
+	call POST spiral-mcp/patch-blocks "{\"id\":$BL_ID,\"operations\":[{\"op\":\"add\",\"path\":\"/0\",\"value\":\"<!-- wp:html -->\n<script>alert(1)</script>\n<!-- /wp:html -->\"}]}"
+	[ "$STATUS" = 403 ] && ok 'patch-blocks: HTML con script se rechaza sin unfiltered_html' || ko 'patch-blocks: HTML con script'
+	call POST spiral-mcp/create-block-pattern '{"title":"Smoke patrón","content":"<!-- wp:paragraph -->\n<p>Patrón</p>\n<!-- /wp:paragraph -->"}'
+	check 'create-block-pattern' 200 id synced
+	PAT_ID=$(jget id)
+	call GET spiral-mcp/list-block-patterns '{"source":"user","search":"Smoke"}'
+	check 'list-block-patterns' 200 patterns.0.id
+	call POST spiral-mcp/insert-block-pattern "{\"id\":$BL_ID,\"pattern_id\":$PAT_ID,\"path\":\"/-\"}"
+	check 'insert-block-pattern (referencia)' 200 revision_id
+	call GET spiral-mcp/get-block-node "{\"id\":$BL_ID,\"path\":\"/2\"}"
+	eq 'insert-block-pattern: core/block' node.blockName core/block
+	call POST spiral-mcp/update-block-pattern "{\"id\":$PAT_ID,\"synced\":false}"
+	eq 'update-block-pattern' synced false
+	call POST spiral-mcp/delete-block-pattern "{\"id\":$PAT_ID}"
+	[ "$STATUS" -ge 400 ] && ok 'delete-block-pattern sin confirm se rechaza' || ko 'delete-block-pattern sin confirm'
+	call POST spiral-mcp/delete-block-pattern "{\"id\":$PAT_ID,\"confirm\":true,\"force\":true}"
+	check 'delete-block-pattern' 200 used_in.0.id
+	rest DELETE "/wp/v2/pages/$BL_ID&force=true"
+	check 'limpieza: borrar la página de bloques' 200
+fi
+call GET spiral-mcp/list-block-templates
+if [ "$STATUS" = 404 ]; then ok 'FSE: el tema no es de bloques (no se registran las plantillas)'; else check 'list-block-templates' 200 templates; fi
 
 call DELETE spiral-mcp/delete-media "{\"id\":$MEDIA_ID}"
 [ "$STATUS" -ge 400 ] && ok 'delete-media sin confirm se rechaza' || ko 'delete-media sin confirm'

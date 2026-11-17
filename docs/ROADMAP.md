@@ -508,11 +508,48 @@ YOOtheme 5.0.54 (2026-11-09) añade a la fuente dinámica de elementos de menú 
 
 ---
 
+## Fase 17 — Precios dinámicos (Advanced Dynamic Pricing for WooCommerce) (v1.37.0)
+
+Advanced Dynamic Pricing and Discount Rules for WooCommerce (AlgolPlus, 5.0.0) guarda sus reglas en una tabla propia (`wdp_rules`) y, desde la 5.0, registra 18 abilities `adp/*` construidas sobre el mismo código que su chat de administración (`RuleBuilder::buildRule()`): aceptan nombres (productos, categorías, roles) y los resuelven en el sitio. Exigen `manage_woocommerce`, no guardan copias, borran sin confirmación y no cubren los ajustes del plugin.
+
+**Decisiones:**
+- **Envolver `adp/*`, no reimplementar** (como con Elementor y SCF): la forma interna de una regla (filtros, ajustes, tramos, condiciones) es compleja y el plugin ya la construye y valida. Spiral añade grupo `shop`, permiso (`manage_woocommerce` o `edit_others_posts`), auditoría, snapshot `adp_rule`, `confirm` al borrar, kses en los textos y purga de caché.
+- **Snapshot = la fila de la tabla**, también si está marcada como borrada (el plugin borra con `deleted = 1`): restaurar es reescribir la fila y vaciar las cachés del plugin, y sirve igual para deshacer una edición, un borrado o una creación.
+- **Ajustes con abilities propias** (`get-pricing-settings`, `update-pricing-settings`): el plugin no los expone; se leen y validan con sus clases de opción (`adp_context()->getSettings()`).
+
+- [x] `includes/adp.php`: envoltorio de `adp/*` (snapshot `adp_rule`) y ajustes (2 abilities, snapshot `adp_settings`).
+- [x] Sección de `tests/smoke.sh` con el rol del agente (33 comprobaciones).
+- [x] Skill (descripción, convención, receta, errores, referencia), README, CLAUDE.md, CHANGELOG.
+- [ ] Versión Pro (sets, combos, colecciones de productos, condiciones y ajustes de carrito avanzados): las abilities ya la aceptan, pero solo se ha probado el rechazo sin Pro.
+- [ ] Reglas persistentes («solo producto») e importación/exportación de reglas (pestaña Tools del plugin): fuera por ahora.
+
+---
+
+## Fase 18 — Gutenberg: bloques, patrones y temas de bloques (v1.38.0)
+
+Hasta ahora Spiral trataba el editor de bloques como texto: `get-content` / `update-content` leen y reemplazan todo `post_content`. Con un contenido largo eso obliga al agente a reescribirlo entero en cada cambio, sin catálogo de bloques ni aviso de errores, y no había nada para los patrones ni para las plantillas y estilos globales de los temas de bloques (FSE).
+
+**Decisiones:**
+- **Árbol = `parse_blocks()`** (sin los huecos en blanco del primer nivel) y edición con los mismos punteros JSON Patch que YOOtheme y Elementor (`includes/layout.php`). En las posiciones de lista, "value" puede ser marcado de bloques: el agente copia el marcado que guarda el editor en vez de construir `innerContent` a mano. `innerContent` se ajusta solo al añadir o quitar hijos; en `attrs`, `replace` crea el atributo (los que valen su valor por defecto no están en el comentario).
+- **No se valida el HTML estático contra los atributos** (lo hace la función `save` de JavaScript de cada bloque): se dan marcados de referencia (`get-block-type-schema`: `markup_example` y `site_example`) y avisos de bloques no registrados, atributos desconocidos o no válidos y padres no permitidos.
+- **kses**: WordPress ya filtra el contenido al guardar sin `unfiltered_html`; Spiral rechaza (403) lo nuevo que perdería algo, para que no se quite en silencio. `spiral_mcp_code` no lo levanta (lo aplica el core).
+- **Plantillas y estilos globales por la API REST interna** (`/wp/v2/templates`, `/template-parts`, `/global-styles`) como el usuario: sus permisos, su kses y la creación de la copia personalizada de una plantilla del tema. Requisito nuevo `block_theme` (`wp_is_block_theme()`); snapshots `block_template` y `global_styles`.
+- Plugin **Gutenberg** (24.4.1) instalado en local para probar con sus bloques; las abilities usan solo APIs del núcleo.
+
+- [x] `includes/blocks.php`: catálogo (2), resumen, nodo y patch (3), patrones (6) y FSE (7: plantillas y estilos globales).
+- [x] Sección de `tests/smoke.sh` con el rol del agente; FSE probado en CLI simulando Twenty Twenty-Five.
+- [x] Skill, README, CLAUDE.md, CHANGELOG.
+- [ ] Comprobar en el editor (navegador) que los marcados de referencia y los bloques editados no salen como «bloque no válido» (página de prueba 1174).
+- [ ] Probar FSE con un tema de bloques activo de verdad (por REST), no solo simulado en CLI.
+- [ ] Polylang: plantillas y patrones por idioma.
+
+---
+
 ## Fuera de alcance en esta etapa
 - Instalar, activar o actualizar temas. Los plugins se tratan en la Fase 8.
 - WooCommerce: configurar pasarelas de pago, crear o editar pedidos a mano (líneas e importes), editar clientes, informes y analítica, suscripciones y extensiones de pago.
 - Usuarios y roles más allá del rol `spiral_mcp_agent`.
-- Reimplementar el editor visual de Elementor en Spiral. Sí se editan los widgets clásicos a través de su Document API (13c) y los elementos V4 van por su MCP. Otros builders (Divi, Bricks, Gutenberg avanzado): solo con las abilities de contenido; las de diseño de YOOtheme no se registran sin el tema.
+- Reimplementar el editor visual de Elementor en Spiral. Sí se editan los widgets clásicos a través de su Document API (13c) y los elementos V4 van por su MCP. Otros builders (Divi, Bricks): solo con las abilities de contenido (Gutenberg tiene las suyas desde la Fase 18); las de diseño de YOOtheme no se registran sin el tema.
 
 ## Preguntas abiertas
 - ¿Spiral-MCP será solo para sitios propios, también para clientes o un producto de RasenFx? Afecta a la licencia (hoy GPL-2.0-or-later), a la actualización automática y al nivel de endurecimiento de la Fase 0.
