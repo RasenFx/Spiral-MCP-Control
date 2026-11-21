@@ -2,6 +2,20 @@
 
 Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://semver.org/lang/es/).
 
+## [1.39.1] — 2026-11-21 · Seguridad de las redirecciones
+
+Versión de seguridad. Corrige tres huecos del módulo de redirecciones de 1.39.0 encontrados con las pruebas nuevas de `tests/security.sh`. Actualiza si usas Redirection.
+
+### Seguridad
+- **Rutas protegidas con el origen codificado**: `create-redirect` y `update-redirect` comprobaban el origen tal como llegaba, pero Redirection lo guarda decodificado. Un origen como `/%77p-admin/` o `/wp-login%2Ephp` pasaba el control y quedaba guardado como `/wp-admin/` o `/wp-login.php`. Ahora la comprobación se hace también sobre el origen decodificado y saneado por el plugin (`Red_Item_Sanitize::sanitize_url()`).
+- **Grupos de Apache/Nginx**: `update-redirect` con solo `enabled` o `reset_hits` y `delete-redirect` no comprobaban el grupo de la redirección. En un grupo de Apache o Nginx el plugin habría reescrito el archivo del servidor (`.htaccess`). Ahora se rechazan con `spiral_mcp_redirect_module_locked`, como ya hacían crear y editar.
+
+### Cambiado
+- `create-redirect` con `items` valida el lote entero antes de crear nada: si una redirección no vale (ruta protegida, falta `confirm`…), no se crea ninguna. Antes se creaban las anteriores a la que fallaba.
+
+### Añadido
+- `tests/security.sh`: casos A2-36 de redirecciones. Cubren permisos (incluida la API REST propia del plugin); rutas protegidas literales, con URL completa, codificadas y como regex; editar hacia una ruta protegida; el lote; `confirm`; `pass` externo; grupos de Apache/Nginx; ajustes fuera de la lista blanca; filtros de los listados; y que las rutas reales no redirigen.
+
 ## [1.39.0] — 2026-11-21 · Redirecciones con Redirection
 
 Probado con Redirection 5.10.1 (John Godley) y el rol del agente, en CLI y por REST con Application Password; redirecciones reales comprobadas con curl contra el sitio local.
@@ -12,8 +26,7 @@ Probado con Redirection 5.10.1 (John Godley) y el rol del agente, en CLI y por R
 - **Redirecciones**: `list-redirects` (filtros por origen, destino, grupo, estado, acción, código, regex y sin visitas), `get-redirect`, `create-redirect` (una o hasta 100 con `items`), `update-redirect` (solo los campos enviados; `enabled`, `reset_hits`), `delete-redirect` (`confirm`) y `test-redirect` (qué redirección se aplica a una URL y a qué destino, sin contar la visita; avisa de cadenas y bucles). Snapshot kind `redirect` (la fila de `redirection_items`; el de una nueva la borra al restaurarlo).
 - **Grupos**: `list-redirect-groups`, `create-redirect-group`, `update-redirect-group` y `delete-redirect-group` (`confirm`; borra también sus redirecciones, como el plugin). Snapshot kind `redirect_group` (el grupo con sus redirecciones).
 - **Registros**: `list-404-errors` y `list-redirect-log` (filtros y `group_by`; fechas en UTC) y `clear-redirect-logs` (`confirm`; por ids, por URL o todo).
-- Salvaguardas: ninguna redirección puede capturar `/wp-admin/`, `/wp-login.php`, `/wp-json/`, `/xmlrpc.php` ni `/wp-cron.php` (filtro `spiral_mcp_redirection_protected_paths`; las regex se prueban contra esas rutas); un origen que captura la portada o todo el sitio exige `confirm`; origen igual al destino = error; solo se escribe en grupos del módulo WordPress (los de Apache/Nginx escriben archivos del servidor); `"action": "pass"` a un destino externo exige `spiral_mcp_code`; aviso si el destino está fuera del sitio. La comprobación de rutas protegidas se hace también sobre el origen tal como lo guarda el plugin (decodificado: `/%77p-admin/` es `/wp-admin/`). El lote de `create-redirect` se valida entero antes de crear ninguna. Tras cada cambio, caché de redirecciones del plugin y purga de la caché de página (la URL de origen, o todo con regex, grupos o ajustes de dominio).
-- `tests/security.sh`: casos A2-36 de redirecciones (permisos, rutas protegidas también codificadas y como regex, lote, `pass` externo, grupos de Apache/Nginx, ajustes fuera de la lista blanca, rutas reales sin capturar).
+- Salvaguardas: ninguna redirección puede capturar `/wp-admin/`, `/wp-login.php`, `/wp-json/`, `/xmlrpc.php` ni `/wp-cron.php` (filtro `spiral_mcp_redirection_protected_paths`; las regex se prueban contra esas rutas); un origen que captura la portada o todo el sitio exige `confirm`; origen igual al destino = error; solo se escribe en grupos del módulo WordPress (los de Apache/Nginx escriben archivos del servidor); `"action": "pass"` a un destino externo exige `spiral_mcp_code`; aviso si el destino está fuera del sitio. Tras cada cambio, caché de redirecciones del plugin y purga de la caché de página (la URL de origen, o todo con regex, grupos o ajustes de dominio).
 - Skill: descripción, convención «Redirecciones (Redirection)», receta «Redirecciones: URLs cambiadas, migraciones y 404», errores nuevos y referencia.
 
 ## [1.38.0] — 2026-11-17 · Gutenberg: bloques, patrones y temas de bloques

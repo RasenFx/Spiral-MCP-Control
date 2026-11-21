@@ -12,7 +12,7 @@ El plan de trabajo está en [`docs/ROADMAP.md`](docs/ROADMAP.md). Léelo antes d
 - Opcional: Elementor (probado con 4.3.5; la Document API que se usa existe desde 2.0): las 9 abilities de widgets clásicos llevan `'requires' => 'elementor'`. Su MCP (4.3+, opción `elementor_mcp_enabled`, wp-admin > Elementor > Elementor MCP) solo hace falta para los elementos V4: sus abilities `elementor/*` pasan por los permisos, la auditoría y el catálogo de Spiral.
 - PHP 8.1 como mínimo (lo exige la librería cliente de SPUpdater). El archivo principal no debe usar sintaxis posterior a PHP 7.4: tiene que poder interpretarse para mostrar el aviso de requisitos.
 
-## Estructura actual (v1.39.0)
+## Estructura actual (v1.39.1)
 ```
 spiral-mcp-control.php   cabecera, constantes, comprobación de requisitos, require_once y hooks de activación
 uninstall.php            borra el rol y las capacidades (las tablas solo con el filtro spiral_mcp_uninstall_drop_tables)
