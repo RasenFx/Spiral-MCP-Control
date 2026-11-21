@@ -559,7 +559,7 @@ Redirection (John Godley, 5.10.1) guarda redirecciones, grupos y registros de 40
 - [x] Probado con el rol del agente en CLI (66 comprobaciones) y por REST; redirecciones reales con curl; la vigilancia de slugs del plugin funciona con `update-content`.
 - [x] Skill, README, CLAUDE.md, CHANGELOG.
 - [x] Sección en `tests/smoke.sh` (20 comprobaciones, incluida una redirección real por HTTP).
-- [ ] Casos en `tests/security.sh` (rutas protegidas, `pass` externo, roles sin permiso; hoy probados a mano).
+- [x] Casos A2-36 en `tests/security.sh` (permisos, rutas protegidas también codificadas, lote, `pass` externo, grupos de Apache, ajustes fuera de la lista blanca, rutas reales sin capturar). Encontraron y quedaron corregidos: un origen codificado (`/%77p-admin/`) pasaba la comprobación y el plugin lo guardaba decodificado; `update-redirect` con solo `enabled`/`reset_hits` y `delete-redirect` no comprobaban que la redirección fuera de un grupo del módulo WordPress; el lote creaba las anteriores a la que fallaba.
 - [ ] Importar y exportar (CSV, JSON, `.htaccess`) y los módulos Apache/Nginx: fuera por ahora.
 - [ ] Polylang: redirecciones por idioma (`match: language`) sin probar.
 

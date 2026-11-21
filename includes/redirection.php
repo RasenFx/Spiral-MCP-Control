@@ -229,6 +229,19 @@ function spiral_mcp_redirection_protected_paths() {
 function spiral_mcp_redirection_check_source( $source, $regex, array $input ) {
 	$source = (string) $source;
 	$tests  = spiral_mcp_redirection_protected_paths();
+	// Redirection guarda el origen saneado y decodificado ("/%77p-admin/" -> "/wp-admin/"): se comprueba también así.
+	$variants = array( rawurldecode( $source ) );
+	if ( class_exists( 'Red_Item_Sanitize' ) && method_exists( 'Red_Item_Sanitize', 'sanitize_url' ) ) {
+		$variants[] = ( new Red_Item_Sanitize() )->sanitize_url( $source, (bool) $regex );
+	}
+	foreach ( array_unique( $variants ) as $variant ) {
+		if ( '' !== $variant && $variant !== $source ) {
+			$check = spiral_mcp_redirection_check_source( $variant, $regex, $input );
+			if ( is_wp_error( $check ) && 'spiral_mcp_redirect_bad_regex' !== $check->get_error_code() ) {
+				return $check;
+			}
+		}
+	}
 	if ( $regex ) {
 		if ( false === @preg_match( '@' . str_replace( '@', '\\@', $source ) . '@', '' ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 			return new WP_Error( 'spiral_mcp_redirect_bad_regex', sprintf( 'La expresión regular "%s" no es válida (se evalúa sin delimitadores, p. ej. "^/blog/(.*)$").', $source ) );
@@ -1023,7 +1036,7 @@ add_action( 'wp_abilities_api_init', function () {
 
 	spiral_mcp_register_ability( 'spiral-mcp/create-redirect', array(
 		'label'               => 'Crear redirecciones',
-		'description'         => 'Crea una redirección con el plugin Redirection (o hasta 100 con "items": [{source, target, …}], p. ej. al migrar URLs antiguas). Lo normal: {"source": "/pagina-antigua/", "target": "/pagina-nueva/"} = 301 permanente. Usa 302 mientras pruebas (el navegador guarda las 301) y 410 con "action": "error" para algo eliminado a propósito. Antes de crear mira si ya existe con spiral-mcp/list-redirects {"search"} (dos redirecciones del mismo origen: gana la de menor posición) y, tras crearla, si había 404 de esa URL, puedes borrarlos con spiral-mcp/clear-redirect-logs. No se puede redirigir /wp-admin/, /wp-login.php, /wp-json/ ni otras rutas de WordPress, y un origen que captura la portada o todo el sitio exige "confirm". Cada una guarda un snapshot "no existía" (restaurarlo la borra). Devuelve "created" (las redirecciones), "snapshot_id(s)" y "warnings" (p. ej. destino fuera del sitio). Si una falla, las anteriores ya están creadas: el error dice cuál.',
+		'description'         => 'Crea una redirección con el plugin Redirection (o hasta 100 con "items": [{source, target, …}], p. ej. al migrar URLs antiguas). Lo normal: {"source": "/pagina-antigua/", "target": "/pagina-nueva/"} = 301 permanente. Usa 302 mientras pruebas (el navegador guarda las 301) y 410 con "action": "error" para algo eliminado a propósito. Antes de crear mira si ya existe con spiral-mcp/list-redirects {"search"} (dos redirecciones del mismo origen: gana la de menor posición) y, tras crearla, si había 404 de esa URL, puedes borrarlos con spiral-mcp/clear-redirect-logs. No se puede redirigir /wp-admin/, /wp-login.php, /wp-json/ ni otras rutas de WordPress, y un origen que captura la portada o todo el sitio exige "confirm". Cada una guarda un snapshot "no existía" (restaurarlo la borra). Devuelve "created" (las redirecciones), "snapshot_id(s)" y "warnings" (p. ej. destino fuera del sitio). El lote se valida entero antes de crear nada: si una no vale, no se crea ninguna y el error dice cuál.',
 		'category'            => 'spiral-mcp-redirects',
 		'group'               => 'settings',
 		'log'                 => array(
@@ -1058,6 +1071,13 @@ add_action( 'wp_abilities_api_init', function () {
 			$warnings  = array();
 			$sources   = array();
 			$groups    = array();
+			// Primero se valida todo el lote: si alguna no vale (ruta protegida, falta confirm…), no se crea ninguna.
+			foreach ( $list as $n => $one ) {
+				$check = spiral_mcp_redirection_details( array_merge( $common, (array) $one ) );
+				if ( is_wp_error( $check ) ) {
+					return new WP_Error( $check->get_error_code(), ( count( $list ) > 1 ? sprintf( 'items[%d]: ', $n ) : '' ) . $check->get_error_message() . ( count( $list ) > 1 ? ' No se ha creado ninguna.' : '' ) );
+				}
+			}
 			foreach ( $list as $n => $one ) {
 				$one     = array_merge( $common, (array) $one );
 				$details = spiral_mcp_redirection_details( $one );
@@ -1131,7 +1151,12 @@ add_action( 'wp_abilities_api_init', function () {
 			if ( ! $row ) {
 				return new WP_Error( 'spiral_mcp_redirect_not_found', 'No existe esa redirección. Búscala con spiral-mcp/list-redirects.' );
 			}
-			$fields = array_diff( array_keys( $in ), array( 'id', 'confirm', 'enabled', 'reset_hits' ) );
+			// También para enabled/reset_hits: en un grupo de Apache/Nginx el plugin reescribiría el archivo del servidor.
+			$group = spiral_mcp_redirection_check_group( (int) $row['group_id'] );
+			if ( is_wp_error( $group ) ) {
+				return $group;
+			}
+			$fields =array_diff( array_keys( $in ), array( 'id', 'confirm', 'enabled', 'reset_hits' ) );
 			if ( ! $fields && ! array_key_exists( 'enabled', $in ) && empty( $in['reset_hits'] ) ) {
 				return new WP_Error( 'spiral_mcp_nothing', 'No hay nada que cambiar: envía algún campo (source, target, code, enabled…).' );
 			}
@@ -1221,6 +1246,10 @@ add_action( 'wp_abilities_api_init', function () {
 				$row = spiral_mcp_redirection_row( $id );
 				if ( ! $row ) {
 					return new WP_Error( 'spiral_mcp_redirect_not_found', sprintf( 'No existe la redirección %d; no se ha borrado ninguna.', $id ) );
+				}
+				$group = spiral_mcp_redirection_check_group( (int) $row['group_id'] );
+				if ( is_wp_error( $group ) ) {
+					return $group;
 				}
 				$rows[ $id ] = $row;
 			}

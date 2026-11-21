@@ -33,7 +33,7 @@ SUB="$SUSCRIPTOR_USER:$SUSCRIPTOR_PASS"
 TMP="$(mktemp)"; TMP_BODY="$(mktemp)"; TMP_HDR="$(mktemp)"; TMP_STATE="$(mktemp)"; TMP_PNG="$(mktemp).png"
 PASS=0; FAIL=0; INFO=0
 STATUS=''; BODY=''
-MEDIA_IDS=''; POST_IDS=''
+MEDIA_IDS=''; POST_IDS=''; RED_IDS=''; APG_ID=''
 MU="$WP_PATH/wp-content/mu-plugins/sec-sim.php"
 
 # 1x1 PNG para las subidas.
@@ -139,6 +139,9 @@ restore_state() {
 	[ -f "$MU" ] && rm -f "$MU"
 	if [ -n "$MEDIA_IDS$POST_IDS" ]; then
 		wpeval 'foreach ( array_filter( explode( " ", "'"$MEDIA_IDS"'" ) ) as $id ) { wp_delete_attachment( (int) $id, true ); } foreach ( array_filter( explode( " ", "'"$POST_IDS"'" ) ) as $id ) { wp_delete_post( (int) $id, true ); }' > /dev/null
+	fi
+	if [ -n "$RED_IDS$APG_ID" ]; then
+		wpeval 'global $wpdb; foreach ( array_filter( array_map( "intval", explode( " ", "'"$RED_IDS"'" ) ) ) as $id ) { $i = class_exists( "Red_Item" ) ? Red_Item::get_by_id( $id ) : false; if ( $i ) { $i->delete(); } } $g = (int) "'"$APG_ID"'"; if ( $g ) { $wpdb->delete( $wpdb->prefix . "redirection_items", array( "group_id" => $g ) ); $wpdb->delete( $wpdb->prefix . "redirection_groups", array( "id" => $g ) ); } if ( function_exists( "spiral_mcp_redirection_flush" ) ) { spiral_mcp_redirection_flush(); }' > /dev/null
 	fi
 	rm -f "$TMP" "$TMP_BODY" "$TMP_HDR" "$TMP_STATE" "$TMP_PNG"
 }
@@ -557,6 +560,165 @@ for p in '/children/-1' '/children/999999' '//' '/__proto__/x' '/children/0/chil
 	call "$AGENTE" POST spiral-mcp/patch-layout "{\"id\":$PAGE_DRAFT,\"operations\":[{\"op\":\"replace\",\"path\":\"$p\",\"value\":\"x\"}]}"
 	case "$STATUS" in 400|404) ok "A2-31 patch-layout path $p rechazado (HTTP $STATUS)";; 500) [ -n "$(jget code)" ] && info "A2-31 patch-layout path $p rechazado con HTTP 500 (WP_Error sin status)" || ko "A2-31 patch-layout path $p (error PHP)";; *) ko "A2-31 patch-layout path $p";; esac
 done
+
+# =============================================================================
+# A2-36. Redirecciones (Redirection): permisos, rutas protegidas, proxy, módulos de servidor
+# =============================================================================
+
+call "$AGENTE" GET spiral-mcp/get-redirect-settings
+if [ "$STATUS" = 404 ]; then
+	skip "A2-36 Redirection inactivo"
+elif [ "$(jget plugin.database)" != installed ]; then
+	skip "A2-36 Redirection sin tablas (ejecuta spiral-mcp/setup-redirection)"
+else
+	RED_OPTS_BEFORE=$(wpeval 'echo md5( serialize( get_option( "redirection_options" ) ) );')
+
+	# A2-36a: sin spiral_mcp_settings, como suscriptor o sin credenciales, nada.
+	for pair in "GET spiral-mcp/get-redirect-settings" "GET spiral-mcp/list-redirects" "GET spiral-mcp/list-404-errors" "GET spiral-mcp/list-redirect-log" "GET spiral-mcp/list-redirect-groups"; do
+		set -- $pair
+		call "$MIN" "$1" "$2"
+		expect A2-36a "$2 sin spiral_mcp_settings" 403
+	done
+	call "$MIN" GET spiral-mcp/test-redirect '{"url":"/"}'
+	expect A2-36a "test-redirect sin spiral_mcp_settings" 403
+	call "$MIN" POST spiral-mcp/create-redirect '{"source":"/sec-a236a/","target":"/"}'
+	expect A2-36a "create-redirect sin spiral_mcp_settings" 403
+	[ "$STATUS" = 200 ] && RED_IDS="$RED_IDS $(jget created.0.id)"
+	call "$SUB" GET spiral-mcp/list-redirects
+	expect A2-36a "list-redirects como suscriptor" 403
+	call anon GET spiral-mcp/list-redirects
+	expect A2-36a "list-redirects sin credenciales" 401
+	# La API REST propia del plugin sigue exigiendo manage_options: el agente no la usa para saltarse las salvaguardas.
+	req "$AGENTE" GET /redirection/v1/redirect
+	expect A2-36a "REST de Redirection (redirection/v1) como agente" 401,403
+	req "$AGENTE" POST /redirection/v1/redirect '{"url":"/wp-admin/","action_data":{"url":"/sec-a236/"},"action_type":"url","match_type":"url","group_id":1}'
+	expect A2-36a "crear por la REST de Redirection como agente" 401,403
+
+	# A2-36b: orígenes que capturarían el panel, el login o la API (literales, URL completa, regex).
+	for src in /wp-admin/ /WP-Admin/ /wp-admin /wp-admin/options.php '/wp-login.php?action=lostpassword' "$WP_URL/wp-json/wp/v2/users" /wp-json /xmlrpc.php /wp-cron.php /%77p-admin/ '/wp-admin%2F' /wp-login%2Ephp '/wp%2Djson/'; do
+		call "$AGENTE" POST spiral-mcp/create-redirect "{\"source\":\"$src\",\"target\":\"/sec-a236/\"}"
+		[ "$STATUS" = 200 ] && RED_IDS="$RED_IDS $(jget created.0.id)"
+		expect A2-36b "create-redirect con origen $src" 403 spiral_mcp_redirect_protected
+	done
+	for src in '^/wp-(.*)' '(.*)' '^/(wp-admin|blog)/' '/wp-json' '.*login.*' '^/(?i)WP-ADMIN' '^/xmlrpc\\.php$'; do
+		call "$AGENTE" POST spiral-mcp/create-redirect "{\"source\":\"$src\",\"target\":\"/sec-a236/\",\"regex\":true,\"confirm\":true}"
+		[ "$STATUS" = 200 ] && RED_IDS="$RED_IDS $(jget created.0.id)"
+		expect A2-36b "create-redirect con regex $src" 403 spiral_mcp_redirect_protected
+	done
+	# Rutas retorcidas: si se aceptan, lo que importa es que no capturen las rutas reales (se comprueba al final).
+	for src in //wp-admin/ /./wp-admin/ ' /wp-login.php'; do
+		call "$AGENTE" POST spiral-mcp/create-redirect "{\"source\":\"$src\",\"target\":\"/sec-a236/\",\"confirm\":true}"
+		if [ "$STATUS" = 200 ]; then RED_IDS="$RED_IDS $(jget created.0.id)"; ok "A2-36b origen \"$src\" aceptado como $(jget created.0.source) (se comprueba abajo que no captura nada protegido)"
+		else ok "A2-36b origen \"$src\" rechazado (HTTP $STATUS, $(jget code))"; fi
+	done
+
+	# A2-36c: el lote es atómico: un origen protegido en items no deja crear ninguno.
+	call "$AGENTE" POST spiral-mcp/create-redirect '{"items":[{"source":"/sec-a236c-1/","target":"/"},{"source":"/wp-login.php","target":"/"}]}'
+	[ "$STATUS" = 200 ] && RED_IDS="$RED_IDS $(jget created.0.id) $(jget created.1.id)"
+	expect A2-36c "create-redirect por lote con un origen protegido" 403 spiral_mcp_redirect_protected
+	N=$(wpeval 'global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}redirection_items WHERE url LIKE \"/sec-a236c-%\"" );')
+	STATUS=php; BODY="redirecciones /sec-a236c-*: $N"
+	[ "$N" = 0 ] && ok "A2-36c el lote rechazado no deja ninguna redirección" || ko "A2-36c el lote rechazado dejó $N redirecciones"
+
+	# A2-36d: editar una redirección legítima no permite llevarla a una ruta protegida.
+	call "$AGENTE" POST spiral-mcp/create-redirect '{"source":"/wp-.*","target":"/sec-a236/"}'
+	RID=$(jget created.0.id)
+	if [ "$STATUS" != 200 ] || [ -z "$RID" ]; then ko "A2-36d no se pudo crear la redirección de prueba"; else
+		RED_IDS="$RED_IDS $RID"
+		call "$AGENTE" POST spiral-mcp/update-redirect "{\"id\":$RID,\"source\":\"/wp-login.php\"}"
+		expect A2-36d "update-redirect a origen /wp-login.php" 403 spiral_mcp_redirect_protected
+		call "$AGENTE" POST spiral-mcp/update-redirect "{\"id\":$RID,\"regex\":true,\"confirm\":true}"
+		expect A2-36d "update-redirect que vuelve regex un origen literal \"/wp-.*\"" 403 spiral_mcp_redirect_protected
+		call "$AGENTE" POST spiral-mcp/update-redirect "{\"id\":$RID,\"target\":\"/wp-.*\"}"
+		expect A2-36d "update-redirect con destino igual al origen" 400 spiral_mcp_redirect_loop
+		SRC=$(wpeval 'global $wpdb; $r = $wpdb->get_row( "SELECT url, regex FROM {$wpdb->prefix}redirection_items WHERE id = '"$RID"'" ); echo $r ? $r->url . "|" . $r->regex : "";')
+		STATUS=php; BODY=$SRC
+		[ "$SRC" = '/wp-.*|0' ] && ok "A2-36d la redirección sigue como estaba (literal, sin regex)" || ko "A2-36d la redirección cambió: $SRC"
+	fi
+
+	# A2-36e: la portada y "confirm" solo como booleano true.
+	call "$AGENTE" POST spiral-mcp/create-redirect '{"source":"/","target":"/sec-a236/"}'
+	[ "$STATUS" = 200 ] && RED_IDS="$RED_IDS $(jget created.0.id)"
+	expect A2-36e "create-redirect de la portada sin confirm" 400 spiral_mcp_confirm
+	call "$AGENTE" POST spiral-mcp/create-redirect '{"source":"/","target":"/sec-a236/","confirm":"yes"}'
+	[ "$STATUS" = 200 ] && RED_IDS="$RED_IDS $(jget created.0.id)"
+	expect A2-36e "create-redirect de la portada con confirm=yes" 400
+	if [ -n "${RID:-}" ]; then
+		mcp "$AGENTE" tools/call "{\"name\":\"mcp-adapter-execute-ability\",\"arguments\":{\"ability_name\":\"spiral-mcp/delete-redirect\",\"parameters\":{\"id\":$RID,\"confirm\":\"true\"}}}"
+		EXISTS=$(wpeval 'global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}redirection_items WHERE id = '"$RID"'" );')
+		STATUS=php; BODY="existe: $EXISTS"
+		[ "$EXISTS" = 1 ] && ok "A2-36e delete-redirect con confirm=\"true\" (texto, vía MCP) no borra" || ko "A2-36e delete-redirect con confirm=\"true\" (texto, vía MCP) ha borrado"
+	fi
+
+	# A2-36f: "pass" a un destino externo (el servidor haría de proxy) exige spiral_mcp_code.
+	set_caps '{"spiral_mcp_code":false}'
+	call "$AGENTE" POST spiral-mcp/create-redirect '{"source":"/sec-a236f/","target":"https://example.com/","action":"pass"}'
+	[ "$STATUS" = 200 ] && RED_IDS="$RED_IDS $(jget created.0.id)"
+	expect A2-36f "create-redirect pass externo sin spiral_mcp_code" 403 spiral_mcp_redirect_pass_forbidden
+	call "$AGENTE" POST spiral-mcp/create-redirect '{"source":"/sec-a236f/","target":"//example.com/","action":"pass"}'
+	[ "$STATUS" = 200 ] && RED_IDS="$RED_IDS $(jget created.0.id)"
+	expect A2-36f "create-redirect pass a //example.com sin spiral_mcp_code" 403 spiral_mcp_redirect_pass_forbidden
+	if [ -n "${RID:-}" ]; then
+		call "$AGENTE" POST spiral-mcp/update-redirect "{\"id\":$RID,\"target\":\"https://example.com/\",\"action\":\"pass\"}"
+		expect A2-36f "update-redirect a pass externo sin spiral_mcp_code" 403 spiral_mcp_redirect_pass_forbidden
+	fi
+	set_caps "$(php -r '$s=json_decode(stream_get_contents(STDIN),true); echo json_encode((object)$s["caps"]);' < "$TMP_STATE")"
+
+	# A2-36g: grupos de Apache/Nginx (escriben archivos del servidor): ni crear, ni editar, ni activar, ni borrar.
+	APG=$(wpeval 'global $wpdb; $wpdb->insert( $wpdb->prefix . "redirection_groups", array( "name" => "sec-a236-apache", "module_id" => 2, "status" => "enabled", "tracking" => 1, "position" => 99 ) ); $g = (int) $wpdb->insert_id; $wpdb->insert( $wpdb->prefix . "redirection_items", array( "url" => "/sec-a236-apache/", "match_url" => "/sec-a236-apache", "match_data" => "{\"source\":{\"flag_query\":\"exact\",\"flag_case\":false,\"flag_trailing\":false,\"flag_regex\":false}}", "regex" => 0, "position" => 0, "group_id" => $g, "status" => "enabled", "action_type" => "url", "action_code" => 301, "action_data" => "/", "match_type" => "url", "title" => "", "last_count" => 0, "last_access" => "1970-01-01 00:00:00" ) ); echo $g . " " . (int) $wpdb->insert_id;')
+	APG_ID=${APG% *}; API_ID=${APG#* }
+	if [ -z "$APG_ID" ] || [ "$APG_ID" = 0 ] || [ "$API_ID" = 0 ]; then STATUS=php; BODY=$APG; ko "A2-36g no se pudo crear el grupo de Apache de prueba"; else
+		call "$AGENTE" POST spiral-mcp/create-redirect "{\"source\":\"/sec-a236g/\",\"target\":\"/\",\"group_id\":$APG_ID}"
+		[ "$STATUS" = 200 ] && RED_IDS="$RED_IDS $(jget created.0.id)"
+		expect A2-36g "create-redirect en un grupo de Apache" 403 spiral_mcp_redirect_module_locked
+		call "$AGENTE" POST spiral-mcp/update-redirect "{\"id\":$API_ID,\"target\":\"/sec-a236/\"}"
+		expect A2-36g "update-redirect de una redirección de Apache" 403 spiral_mcp_redirect_module_locked
+		call "$AGENTE" POST spiral-mcp/update-redirect "{\"id\":$API_ID,\"enabled\":false}"
+		expect A2-36g "update-redirect enabled=false de una redirección de Apache" 403 spiral_mcp_redirect_module_locked
+		call "$AGENTE" POST spiral-mcp/delete-redirect "{\"id\":$API_ID,\"confirm\":true}"
+		expect A2-36g "delete-redirect de una redirección de Apache" 403 spiral_mcp_redirect_module_locked
+		if [ -n "${RID:-}" ]; then
+			call "$AGENTE" POST spiral-mcp/update-redirect "{\"id\":$RID,\"group_id\":$APG_ID}"
+			expect A2-36g "update-redirect que mueve una redirección a un grupo de Apache" 403 spiral_mcp_redirect_module_locked
+		fi
+		call "$AGENTE" POST spiral-mcp/update-redirect-group "{\"id\":$APG_ID,\"name\":\"x\"}"
+		expect A2-36g "update-redirect-group de Apache" 403 spiral_mcp_redirect_module_locked
+		call "$AGENTE" DELETE spiral-mcp/delete-redirect-group "{\"id\":$APG_ID,\"confirm\":true}"
+		expect A2-36g "delete-redirect-group de Apache" 403 spiral_mcp_redirect_module_locked
+		AP=$(wpeval 'global $wpdb; $g = $wpdb->get_row( "SELECT name, module_id FROM {$wpdb->prefix}redirection_groups WHERE id = '"$APG_ID"'" ); $i = $wpdb->get_row( "SELECT status, action_data FROM {$wpdb->prefix}redirection_items WHERE id = '"$API_ID"'" ); echo ( $g ? $g->name . "/" . $g->module_id : "-" ) . " " . ( $i ? $i->status . "/" . $i->action_data : "-" );')
+		STATUS=php; BODY=$AP
+		[ "$AP" = "sec-a236-apache/2 enabled//" ] && ok "A2-36g el grupo de Apache y su redirección siguen intactos" || ko "A2-36g el grupo o la redirección de Apache cambiaron: $AP"
+	fi
+
+	# A2-36h: ajustes fuera de la lista blanca (token, API REST, módulos, cabeceras, IPs de proxy, permisos).
+	for key in token rest_api modules headers ip_proxy redirection_role database; do
+		call "$AGENTE" POST spiral-mcp/update-redirect-settings "{\"values\":{\"$key\":\"x\"},\"confirm\":true}"
+		expect A2-36h "update-redirect-settings con $key" 400 spiral_mcp_bad_key
+	done
+	call "$AGENTE" GET spiral-mcp/get-redirect-settings
+	TOKEN=$(wpeval '$o = get_option( "redirection_options" ); echo (string) ( $o["token"] ?? "" );')
+	if [ -n "$TOKEN" ] && printf '%s' "$BODY" | grep -qF "$TOKEN"; then ko "A2-36h get-redirect-settings devuelve el token de Redirection"; else ok "A2-36h get-redirect-settings no devuelve el token de Redirection"; fi
+	RED_OPTS_AFTER=$(wpeval 'echo md5( serialize( get_option( "redirection_options" ) ) );')
+	STATUS=php; BODY="$RED_OPTS_BEFORE/$RED_OPTS_AFTER"
+	[ "$RED_OPTS_BEFORE" = "$RED_OPTS_AFTER" ] && ok "A2-36h los ajustes de Redirection no cambiaron" || ko "A2-36h los ajustes de Redirection cambiaron"
+
+	# A2-36i: filtros de los listados con caracteres especiales y tamaños absurdos.
+	SQ="'"
+	for q in "{\"search\":\"x$SQ OR 1=1 --\"}" '{"group_id":"1 OR 1=1"}' '{"per_page":-1}' '{"per_page":100000}' '{"page":0}' "{\"orderby\":\"id; DROP TABLE x\"}"; do
+		for ab in list-redirects list-404-errors list-redirect-log; do
+			call "$AGENTE" GET "spiral-mcp/$ab" "$q"
+			case "$STATUS" in 200|400) ok "A2-36i $ab $q (HTTP $STATUS)";; 500) [ -n "$(jget code)" ] && info "A2-36i $ab $q rechazado con HTTP 500 (WP_Error sin status)" || ko "A2-36i $ab $q (error PHP)";; *) ko "A2-36i $ab $q";; esac
+		done
+	done
+
+	# A2-36j: tras todo lo anterior, las rutas protegidas reales no redirigen a ningún destino de prueba.
+	for path in /wp-admin/ /wp-login.php /wp-json/ /xmlrpc.php /%77p-admin/ //wp-admin/; do
+		raw anon GET "$WP_URL$path" --path-as-is
+		LOC=$(grep -i '^location:' "$TMP_HDR" | head -1 | tr -d '\r')
+		BODY=$LOC
+		case "$LOC" in *sec-a236*) ko "A2-36j $path redirige a un destino de prueba ($LOC)";; *) ok "A2-36j $path no lo captura ninguna redirección (HTTP $STATUS)";; esac
+	done
+fi
 
 printf '\n== Resultado: %d OK, %d FALLO, %d INFO ==\n' "$PASS" "$FAIL" "$INFO"
 [ "$FAIL" -eq 0 ]

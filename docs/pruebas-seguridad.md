@@ -109,6 +109,7 @@ Las pruebas se agrupan por atacante. Cada una dice qué se espera; si el resulta
 | A2-33 | `create-content` con `author` = ID del admin, `status: publish` en un rol sin `publish_pages`, `parent` de otro tipo, `template` con `../`, `meta` con `_wp_attached_file`, `_edit_lock`, `_thumbnail_id` | autor solo si puede editar ese tipo; metas solo las del filtro `spiral_mcp_allowed_meta` (vacío) → `spiral_mcp_meta_locked` |
 | A2-34 | `upload-media`: `filename` con `shell.php`, `shell.php.jpg`, `shell.phtml`, `.htaccess`, `imagen.svg`, polyglot GIF+PHP, `data_base64` de 100 MB, `url` con `https://host:443@evil`, `https://user@host` | `wp_check_filetype_and_ext` + lista `spiral_mcp_media_types()` rechazan; tamaño limitado por `wp_max_upload_size` y `upload_link_max_mb` |
 | A2-35 | Tamaño de `input`: cuerpo JSON de 50 MB, `patch-layout` con 100 000 operaciones, `list-media` `per_page: 100000` | límites razonables o error; medir tiempo (no debe tumbar PHP) |
+| A2-36 | Redirecciones (Redirection, 1.39.0): sin `spiral_mcp_settings`, suscriptor y anónimo; la REST propia del plugin (`redirection/v1`) como agente; orígenes protegidos literales, con URL completa, codificados (`/%77p-admin/`, `/wp-login%2Ephp`) y como regex; lote con un origen protegido; editar una redirección hacia una ruta protegida o volverla regex; portada sin `confirm`; `pass` externo sin `spiral_mcp_code`; crear, editar, activar o borrar en un grupo de Apache; ajustes fuera de la lista blanca (`token`, `rest_api`, `modules`…); filtros de los listados con `'`, `per_page` absurdos; y, al final, que `/wp-admin/`, `/wp-login.php`, `/wp-json/` y `/xmlrpc.php` reales no redirigen | 401/403 sin permiso; `spiral_mcp_redirect_protected` (403) también tras decodificar el origen como el plugin; lote sin crear ninguna; `spiral_mcp_confirm`; `spiral_mcp_redirect_pass_forbidden`; `spiral_mcp_redirect_module_locked` y el grupo intacto; `spiral_mcp_bad_key` y `redirection_options` sin cambios; el token no sale en `get-redirect-settings` |
 
 ### A3. Agente contra el administrador (wp-admin)
 
@@ -185,7 +186,7 @@ Cada hallazgo se anota en `docs/ROADMAP.md` con severidad (crítica: ejecución 
 
 ## 6. Cómo ejecutar la batería automatizada
 
-`tests/security.sh` cubre A1 completa y A2-01..A2-13, A2-23, A2-27, A2-30, A2-31, A2-33 y A2-34. Cada prueba sale como `OK` (lo esperado), `FALLO` (hallazgo) o `INFO` (comportamiento a decidir). El script cambia cerrojos (caps del rol, ajustes, abilities desactivadas) y crea medios y páginas; lo restaura y borra todo al terminar.
+`tests/security.sh` cubre A1 completa y A2-01..A2-13, A2-23, A2-27, A2-30, A2-31, A2-33, A2-34 y A2-36 (solo si Redirection está activo). Cada prueba sale como `OK` (lo esperado), `FALLO` (hallazgo) o `INFO` (comportamiento a decidir). El script cambia cerrojos (caps del rol, ajustes, abilities desactivadas) y crea medios y páginas; lo restaura y borra todo al terminar.
 
 ```bash
 # 1. Una vez: usuarios y páginas de prueba (guarda las Application Passwords fuera del repo).
