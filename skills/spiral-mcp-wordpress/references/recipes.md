@@ -500,11 +500,23 @@ Solo si tienes `list-block-templates` (tema de bloques activo, p. ej. Twenty Twe
 5. Colores y tipografía: `get-global-styles {"merged": true}` (slugs de la paleta y fuentes) → `update-global-styles {"styles": {"color": {"background": "var:preset|color|accent-1"}}}` o `{"variation": "<título>"}`. Se ve al momento, sin recompilar.
 6. Volver atrás: `reset-block-template {"id", "confirm": true}` o `restore-snapshot`.
 
+## Redirecciones: URLs cambiadas, migraciones y 404
+
+Solo si tienes `list-redirects` (plugin Redirection activo).
+
+1. `get-redirect-settings`: si `plugin.database` es `needs_install` o `needs_upgrade`, `setup-redirection` (con `"monitor_types": ["post", "page"]` si el usuario quiere que el plugin redirija solo las URLs que cambien). Con `monitor_types`, cambiar el slug o el padre de algo publicado con `update-content` ya crea el 301 en el grupo de `monitor_post`: no lo dupliques.
+2. **Una URL que cambia** (sin vigilancia o en un tipo no vigilado): `list-redirects {"search": "/antigua"}` para ver si ya hay una → `create-redirect {"source": "/antigua/", "target": "/nueva/"}`. Si alguna redirección apuntaba a la URL antigua, cámbiale el `target` (`list-redirects {"target": "/antigua"}` → `update-redirect`) para no encadenar.
+3. **Migración** (lista de URLs viejas → nuevas): `create-redirect {"group_id": <grupo>, "items": [{"source": "/viejo-1.html", "target": "/nuevo-1/"}, …]}` hasta 100 por llamada; un grupo propio (`create-redirect-group {"name": "Migración 2026"}`) permite desactivarlas o borrarlas juntas. Patrones repetidos: una sola regex anclada, `{"source": "^/blog/([0-9]+)/(.*)$", "target": "/noticias/$2", "regex": true}`.
+4. **Arreglar 404:** `list-404-errors {"group_by": "url"}` (las más pedidas primero) → para cada una que tenga destino razonable, `create-redirect` → `clear-redirect-logs {"log": "404", "url": "<url>", "confirm": true}`. Las de bots (`/wp-login.php`, `.env`, `xmlrpc.php`…) no se redirigen.
+5. **Contenido eliminado a propósito:** `create-redirect {"source": "/promo-2024/", "action": "error", "code": 410}`.
+6. **Verifica** cada cambio con `test-redirect {"url": "/antigua/"}` (`result`, `applied.target`, `warnings` de cadena o bucle) y, si hay caché o dudas, `inspect-page`.
+7. Mientras el usuario no confirme el destino, usa `"code": 302`: una 301 la guardan los navegadores y no se ve el cambio aunque la edites. Deshacer: `update-redirect {"enabled": false}`, `delete-redirect` o `restore-snapshot` con el `snapshot_id`.
+
 ## Deshacer un cambio
 
 - **Página o entrada (título, contenido, layout):** `restore-revision {"revision_id": <undo_revision_id>, "confirm": true}` (o búscala con `list-revisions {"id": 12}`). Antes guarda el estado actual, así que también se puede deshacer la restauración. Vale igual para el diseño de Elementor: `patch-elementor-data`, `update-elementor-data` y `publish-elementor-draft` devuelven `undo_revision_id` y también `snapshot_id` (kind `elementor_data`); un borrador (`"draft": true`) no toca la web, así que no hay nada que deshacer hasta publicarlo.
 - **Un valor concreto** (un color, una sección de la configuración): lo más seguro es revertir solo ese valor con la herramienta que lo cambió. Por ejemplo `update-theme-style {"less": {"@global-primary-background": null}}` vuelve al valor por defecto del estilo. Para saber el valor anterior, mira `list-activity {"ability": "spiral-mcp/update-theme-style", "result": "ok"}`.
 - **Con snapshot:** `list-activity` (filtra por `ability` u `object_id`) → `restore-snapshot {"id": <snapshot_id>, "confirm": true}`. Si después hubo otros cambios en el mismo objeto, la llamada falla y los lista (en la configuración del tema, también en qué secciones difiere). Entonces restaura solo la parte que toca: `"parts": ["less"]` (estilo) o `["footer"]`. `"include_later": true` lo restaura entero y deshace también lo posterior: solo si el usuario lo quiere.
-- Restaurar el snapshot de un menú recién creado lo borra.
+- Restaurar el snapshot de un menú recién creado lo borra. Igual con una redirección o un grupo de redirecciones recién creados; el de un grupo borrado lo recupera con todas sus redirecciones.
 - Idiomas: los snapshots de `update-translations` y `assign-missing-languages` devuelven el idioma y los enlaces de traducción de antes; el de `delete-language` vuelve a crear el idioma con sus contenidos, términos y textos (las ubicaciones de menú hay que reasignarlas). Una traducción creada con `create-translation` es un contenido normal: se quita con `trash-content`.
 - Si lo restaurado cambia el estilo, vuelve a hacer falta recompilar (`get-style-status`).

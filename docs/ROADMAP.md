@@ -545,6 +545,26 @@ Hasta ahora Spiral trataba el editor de bloques como texto: `get-content` / `upd
 
 ---
 
+## Fase 19 — Redirecciones (Redirection) (v1.39.0)
+
+Redirection (John Godley, 5.10.1) guarda redirecciones, grupos y registros de 404 y de redirecciones en tablas propias (`redirection_items`, `_groups`, `_logs`, `_404`) y sus ajustes en la opción `redirection_options`. No registra abilities y su API REST (`redirection/v1`) exige `manage_options` (filtro `redirection_role`), que el rol del agente nunca tiene.
+
+**Decisiones:**
+- **Abilities propias sobre sus modelos**, no envoltorio (no hay nada que envolver) ni su REST (permisos de administrador): `Red_Item::create()` / `update()` pasan por `Red_Item_Sanitize`, la misma validación que su pantalla. Grupo `settings` y nativa `edit_theme_options`, como los ajustes del sitio, porque una redirección afecta a URLs de todo el sitio.
+- **Snapshot = la fila** (como ADP): restaurar reescribe la fila, invalida su caché (`cache_key`) y purga la caché de página. Los registros no tienen snapshot (borrarlos exige `confirm`).
+- **Salvaguardas propias**: rutas protegidas que ninguna redirección captura (el agente perdería su propia API), `confirm` para orígenes que capturan todo el sitio y para los ajustes de dominio (`relocate` traslada el sitio entero), solo grupos del módulo WordPress (los de Apache/Nginx escriben `.htaccess`), `pass` externo solo con `spiral_mcp_code` (proxy).
+- La instalación de las tablas (el asistente de wp-admin) también es una ability: con el plugin recién activado no hay tablas y nada funcionaría.
+
+- [x] `includes/redirection.php`: 16 abilities (estado e instalación 3, redirecciones 6, grupos 4, registros 3) y snapshots `redirect`, `redirect_group`, `redirection_settings`.
+- [x] Probado con el rol del agente en CLI (66 comprobaciones) y por REST; redirecciones reales con curl; la vigilancia de slugs del plugin funciona con `update-content`.
+- [x] Skill, README, CLAUDE.md, CHANGELOG.
+- [x] Sección en `tests/smoke.sh` (20 comprobaciones, incluida una redirección real por HTTP).
+- [ ] Casos en `tests/security.sh` (rutas protegidas, `pass` externo, roles sin permiso; hoy probados a mano).
+- [ ] Importar y exportar (CSV, JSON, `.htaccess`) y los módulos Apache/Nginx: fuera por ahora.
+- [ ] Polylang: redirecciones por idioma (`match: language`) sin probar.
+
+---
+
 ## Fuera de alcance en esta etapa
 - Instalar, activar o actualizar temas. Los plugins se tratan en la Fase 8.
 - WooCommerce: configurar pasarelas de pago, crear o editar pedidos a mano (líneas e importes), editar clientes, informes y analítica, suscripciones y extensiones de pago.

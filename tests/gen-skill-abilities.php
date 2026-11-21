@@ -46,6 +46,7 @@ $titles = array(
 	'spiral-mcp-fields'    => 'Campos personalizados (Secure Custom Fields)',
 	'spiral-mcp-shop'      => 'Tienda (WooCommerce)',
 	'spiral-mcp-orders'    => 'Pedidos y clientes (WooCommerce)',
+	'spiral-mcp-redirects' => 'Redirecciones (Redirection)',
 	'spiral-mcp-languages' => 'Idiomas (Polylang)',
 	'spiral-mcp-activity'  => 'Auditoría',
 );

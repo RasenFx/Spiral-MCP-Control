@@ -1,6 +1,6 @@
 # Referencia de abilities spiral-mcp/*
 
-Generada a partir de los esquemas registrados por el plugin (v1.38.0). Cada ability trae además su descripción completa en la lista de herramientas MCP: léela allí para los detalles. Aquí está la vista de conjunto: método implícito, parámetros obligatorios (**negrita**) y opcionales.
+Generada a partir de los esquemas registrados por el plugin (v1.39.0). Cada ability trae además su descripción completa en la lista de herramientas MCP: léela allí para los detalles. Aquí está la vista de conjunto: método implícito, parámetros obligatorios (**negrita**) y opcionales.
 
 Las abilities de YOOtheme (layouts, `get-yootheme-layout`, áreas del tema, configuración, plantillas, biblioteca, librería online y estilo) solo existen si YOOtheme Pro es el tema activo, y las de plantillas y estilos globales de Gutenberg (`list-block-templates` … `update-global-styles`), solo con un tema de bloques. En un sitio con Elementor el diseño va por las herramientas `elementor/*` de su MCP, y con Secure Custom Fields la estructura de los campos (grupos, campos, tipos, taxonomías y páginas de opciones) por las `scf/*` que registra SCF; ninguna de las dos está en esta referencia (Spiral solo las envuelve): lee su descripción en la lista de herramientas (ver «Sitios con Elementor» y «Campos personalizados» en `SKILL.md`).
 
@@ -25,6 +25,7 @@ Leyenda: lectura = no cambia nada; escritura = se registra en la auditoría; des
 - [Campos personalizados (Secure Custom Fields)](#campos-personalizados-secure-custom-fields)
 - [Tienda (WooCommerce)](#tienda-woocommerce)
 - [Pedidos y clientes (WooCommerce)](#pedidos-y-clientes-woocommerce)
+- [Redirecciones (Redirection)](#redirecciones-redirection)
 - [Idiomas (Polylang)](#idiomas-polylang)
 - [Auditoría](#auditoria)
 
@@ -284,6 +285,28 @@ Leyenda: lectura = no cambia nada; escritura = se registra en la auditoría; des
 | `create-refund` | destructiva | **order_id** `integer`, amount `string`, reason `string`, line_items `array`, api_refund `boolean`, restock `boolean`, **confirm** `boolean` |
 | `list-customers` | lectura | search `string`, page `integer`, per_page `integer` |
 | `get-customer` | lectura | **id** `integer` |
+
+## Redirecciones (Redirection)
+
+| Ability | Tipo | Parámetros |
+|---|---|---|
+| `get-redirect-settings` | lectura | — |
+| `setup-redirection` | escritura | monitor_types `array`, log `boolean` |
+| `update-redirect-settings` | escritura | **values** `object`, confirm `boolean` |
+| `list-redirects` | lectura | search `string`, target `string`, title `string`, group_id `integer`, enabled `boolean`, action `"url" / "error" / "nothing" / "random" / "pass"`, match `string`, code `integer`, regex `boolean`, unused `"never" / "month" / "year"`, orderby `"id" / "source" / "hits" / "last_hit" / "position"`, order `"asc" / "desc"`, page `integer`, per_page `integer` |
+| `get-redirect` | lectura | **id** `integer` |
+| `create-redirect` | escritura | source `string`, target `string`, code `integer`, action `"url" / "error" / "nothing" / "random" / "pass"`, match `"url" / "login" / "role" / "referrer" / "agent" / "cookie" / "header" / "ip" / "server" / "language" / "page" / "custom"`, action_data `object`, regex `boolean`, query `"exact" / "exactorder" / "ignore" / "pass"`, ignore_case `boolean`, ignore_trailing `boolean`, exclude_from_log `boolean`, title `string`, group_id `integer`, position `integer`, enabled `boolean`, confirm `boolean`, items `array` |
+| `update-redirect` | escritura | **id** `integer`, source `string`, target `string`, code `integer`, action `"url" / "error" / "nothing" / "random" / "pass"`, match `"url" / "login" / "role" / "referrer" / "agent" / "cookie" / "header" / "ip" / "server" / "language" / "page" / "custom"`, action_data `object`, regex `boolean`, query `"exact" / "exactorder" / "ignore" / "pass"`, ignore_case `boolean`, ignore_trailing `boolean`, exclude_from_log `boolean`, title `string`, group_id `integer`, position `integer`, enabled `boolean`, confirm `boolean`, reset_hits `boolean` |
+| `delete-redirect` | destructiva | id `integer`, ids `array`, **confirm** `boolean` |
+| `test-redirect` | lectura | **url** `string` |
+| `list-redirect-groups` | lectura | — |
+| `create-redirect-group` | escritura | **name** `string`, enabled `boolean` |
+| `update-redirect-group` | escritura | **id** `integer`, name `string`, enabled `boolean` |
+| `delete-redirect-group` | destructiva | **id** `integer`, **confirm** `boolean` |
+| `list-404-errors` | lectura | search `string`, ip `string`, referrer `string`, agent `string`, group_by `"url" / "ip" / "agent"`, page `integer`, per_page `integer` |
+| `list-redirect-log` | lectura | search `string`, ip `string`, referrer `string`, agent `string`, group_by `"url" / "ip" / "agent"`, page `integer`, per_page `integer`, target `string` |
+| `clear-redirect-logs` | destructiva | **log** `"404" / "redirect"`, ids `array`, url `string`, all `boolean`, **confirm** `boolean` |
+
 
 ## Idiomas (Polylang)
 

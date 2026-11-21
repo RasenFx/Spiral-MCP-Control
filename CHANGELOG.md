@@ -2,6 +2,19 @@
 
 Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://semver.org/lang/es/).
 
+## [1.39.0] — 2026-11-21 · Redirecciones con Redirection
+
+Probado con Redirection 5.10.1 (John Godley) y el rol del agente, en CLI y por REST con Application Password; redirecciones reales comprobadas con curl contra el sitio local.
+
+### Añadido
+- `includes/redirection.php` (categoría `spiral-mcp-redirects`, grupo `settings`, nativa `edit_theme_options`), solo si Redirection está activo. El plugin no registra abilities y su API REST exige `manage_options`: Spiral usa sus modelos (`Red_Item`, `Red_Group`, `Red_404_Log`, `Red_Redirect_Log`, `Red_Options`), que sanean y validan como su pantalla.
+- **Estado y ajustes**: `get-redirect-settings` (versión, estado de las tablas, recuentos, ajustes y su esquema), `setup-redirection` (lo que hace el asistente de wp-admin: crea o actualiza las tablas; opcional `monitor_types` y `log`) y `update-redirect-settings` (lista blanca; `https`, `preferred_domain`, `aliases` y `relocate` exigen `confirm`; quedan fuera el token, la API REST, los módulos de Apache/Nginx, las cabeceras HTTP y las IPs de proxy). Snapshot kind `redirection_settings`.
+- **Redirecciones**: `list-redirects` (filtros por origen, destino, grupo, estado, acción, código, regex y sin visitas), `get-redirect`, `create-redirect` (una o hasta 100 con `items`), `update-redirect` (solo los campos enviados; `enabled`, `reset_hits`), `delete-redirect` (`confirm`) y `test-redirect` (qué redirección se aplica a una URL y a qué destino, sin contar la visita; avisa de cadenas y bucles). Snapshot kind `redirect` (la fila de `redirection_items`; el de una nueva la borra al restaurarlo).
+- **Grupos**: `list-redirect-groups`, `create-redirect-group`, `update-redirect-group` y `delete-redirect-group` (`confirm`; borra también sus redirecciones, como el plugin). Snapshot kind `redirect_group` (el grupo con sus redirecciones).
+- **Registros**: `list-404-errors` y `list-redirect-log` (filtros y `group_by`; fechas en UTC) y `clear-redirect-logs` (`confirm`; por ids, por URL o todo).
+- Salvaguardas: ninguna redirección puede capturar `/wp-admin/`, `/wp-login.php`, `/wp-json/`, `/xmlrpc.php` ni `/wp-cron.php` (filtro `spiral_mcp_redirection_protected_paths`; las regex se prueban contra esas rutas); un origen que captura la portada o todo el sitio exige `confirm`; origen igual al destino = error; solo se escribe en grupos del módulo WordPress (los de Apache/Nginx escriben archivos del servidor); `"action": "pass"` a un destino externo exige `spiral_mcp_code`; aviso si el destino está fuera del sitio. Tras cada cambio, caché de redirecciones del plugin y purga de la caché de página (la URL de origen, o todo con regex, grupos o ajustes de dominio).
+- Skill: descripción, convención «Redirecciones (Redirection)», receta «Redirecciones: URLs cambiadas, migraciones y 404», errores nuevos y referencia.
+
 ## [1.38.0] — 2026-11-17 · Gutenberg: bloques, patrones y temas de bloques
 
 Probado con WordPress 7.1.4, el plugin Gutenberg 24.4.1 y el rol del agente; FSE con Twenty Twenty-Five (simulado en CLI).

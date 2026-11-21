@@ -918,6 +918,56 @@ else
 	echo 'AVISO no hay herramientas de caché activas: solo se prueba que las abilities responden'
 fi
 
+# --- Redirecciones (Redirection) -----------------------------------------
+# Solo si el plugin está activo y sus tablas instaladas (si no, setup-redirection las crea).
+call GET spiral-mcp/get-redirect-settings
+if [ "$STATUS" = 200 ]; then
+	check 'get-redirect-settings' 200 plugin.version plugin.database settings.expire_404 schema.relocate.confirm
+	if [ "$(jget plugin.database)" != installed ]; then
+		call POST spiral-mcp/setup-redirection '{}'
+		eq 'setup-redirection instala las tablas' database installed
+	fi
+	call POST spiral-mcp/create-redirect '{"source":"/smoke-red-antigua/","target":"/smoke-red-nueva/","code":302,"title":"Smoke"}'
+	if check 'create-redirect' 200 created.0.id snapshot_id; then
+		RED_ID=$(jget created.0.id)
+		eq 'create-redirect: código' created.0.code 302
+		call GET spiral-mcp/test-redirect '{"url":"/smoke-red-antigua/"}'
+		eq 'test-redirect: aplica la redirección' applied.target /smoke-red-nueva/
+		STATUS=$(curl -sk -o /dev/null -w '%{http_code}' "${WP_URL%/}/smoke-red-antigua/")
+		[ "$STATUS" = 302 ] && ok 'la web redirige de verdad (302)' || ko 'la web debería responder 302 en /smoke-red-antigua/'
+		call POST spiral-mcp/update-redirect "{\"id\":$RED_ID,\"target\":\"/smoke-red-final/\"}"
+		check 'update-redirect' 200 snapshot_id && eq 'update-redirect: conserva el código' code 302
+		RED_SNAP=$(jget snapshot_id)
+		call POST spiral-mcp/restore-snapshot "{\"id\":$RED_SNAP,\"confirm\":true,\"include_later\":true}"
+		check 'restore-snapshot redirect' 200 restored
+		call GET spiral-mcp/get-redirect "{\"id\":$RED_ID}"
+		eq 'restore-snapshot: destino como estaba' target /smoke-red-nueva/
+		call POST spiral-mcp/create-redirect '{"items":[{"source":"/smoke-red-lote-1/","target":"/smoke-red-nueva/"},{"source":"^/smoke-red-re/(.*)$","target":"/smoke-red-nueva/$1","regex":true}]}'
+		check 'create-redirect por lote (con regex)' 200 created.1.id snapshot_ids
+		RED_LOTE=$(jget created.0.id); RED_RE=$(jget created.1.id)
+		call GET spiral-mcp/test-redirect '{"url":"/smoke-red-re/hola/"}'
+		eq 'test-redirect: regex con $1' applied.target /smoke-red-nueva/hola/
+		call POST spiral-mcp/create-redirect '{"source":"/wp-admin/","target":"/x/"}'
+		printf '%s' "$BODY" | grep -q spiral_mcp_redirect_protected && ok 'create-redirect: /wp-admin/ protegida' || ko 'create-redirect debería proteger /wp-admin/'
+		call POST spiral-mcp/create-redirect '{"source":"(.*)","target":"/x/","regex":true}'
+		printf '%s' "$BODY" | grep -q spiral_mcp_redirect_protected && ok 'create-redirect: regex que captura todo, rechazada' || ko 'create-redirect debería rechazar (.*)'
+		call GET spiral-mcp/list-redirects '{"search":"smoke-red"}'
+		eq 'list-redirects: búsqueda' total 3
+		call POST spiral-mcp/delete-redirect "{\"ids\":[$RED_ID,$RED_LOTE,$RED_RE],\"confirm\":false}"
+		check 'delete-redirect sin confirm' 400
+		call POST spiral-mcp/delete-redirect "{\"ids\":[$RED_ID,$RED_LOTE,$RED_RE],\"confirm\":true}"
+		check 'delete-redirect' 200 deleted snapshot_ids
+	fi
+	call GET spiral-mcp/list-redirect-groups
+	check 'list-redirect-groups' 200 groups.0.id default_group
+	call GET spiral-mcp/list-404-errors '{"group_by":"url"}'
+	check 'list-404-errors' 200 total
+	call POST spiral-mcp/update-redirect-settings '{"values":{"relocate":"otro-dominio.example"}}'
+	printf '%s' "$BODY" | grep -q spiral_mcp_confirm && ok 'update-redirect-settings: relocate exige confirm' || ko 'relocate debería exigir confirm'
+	call POST spiral-mcp/update-redirect-settings '{"values":{"token":"x"}}'
+	printf '%s' "$BODY" | grep -q spiral_mcp_bad_key && ok 'update-redirect-settings: el token no se toca' || ko 'update-redirect-settings no debería cambiar el token'
+fi
+
 # --- Estilos -------------------------------------------------------------
 call GET spiral-mcp/get-custom-css
 check 'get-custom-css' 200 css stylesheet
