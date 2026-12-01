@@ -2,10 +2,9 @@
 /**
  * Plugin Name:       Spiral-MCP-Control
  * Description:       Registra abilities (Abilities API) para que un agente de IA gestione el sitio a través del MCP Adapter: contenido, medios, menús, widgets, SEO, ajustes, cachés y plugins con cualquier tema; el builder, la configuración, las plantillas y los estilos con YOOtheme Pro; y con Elementor, sus herramientas elementor/* bajo los mismos permisos y auditoría. Con registro de auditoría, snapshots y rol propio para el agente.
- * Version:           1.39.1
+ * Version:           1.40.0
  * Requires at least: 6.9
  * Requires PHP:      8.1
- * Requires Plugins:  mcp-adapter
  * Author:            RasenFx
  * License:           GPL-2.0-or-later
  * Text Domain:       spiral-mcp-control
@@ -13,7 +12,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-const SPIRAL_MCP_VERSION = '1.39.1';
+const SPIRAL_MCP_VERSION = '1.40.0';
 const SPIRAL_MCP_FILE    = __FILE__;
 define( 'SPIRAL_MCP_DIR', plugin_dir_path( __FILE__ ) );
 
@@ -66,8 +65,14 @@ require_once SPIRAL_MCP_DIR . 'includes/scf.php';
 require_once SPIRAL_MCP_DIR . 'includes/adp.php';
 require_once SPIRAL_MCP_DIR . 'includes/redirection.php';
 if ( is_admin() ) {
+	require_once SPIRAL_MCP_DIR . 'includes/setup.php';
 	require_once SPIRAL_MCP_DIR . 'includes/admin.php';
 }
 
 register_activation_hook( __FILE__, 'spiral_mcp_install' );
+register_activation_hook( __FILE__, function () {
+	if ( function_exists( 'spiral_mcp_setup_on_activation' ) ) {
+		spiral_mcp_setup_on_activation();
+	}
+} );
 register_deactivation_hook( __FILE__, 'spiral_mcp_deactivate' );

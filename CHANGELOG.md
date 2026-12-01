@@ -2,6 +2,16 @@
 
 Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://semver.org/lang/es/).
 
+## [1.40.0] — 2026-12-01 · Configuración guiada sin MCP Adapter
+
+### Cambiado
+- **Ya no se declara `Requires Plugins: mcp-adapter`.** Con esa cabecera, WordPress no dejaba activar Spiral sin el adaptador y mostraba su propia pantalla («Error: Spiral-MCP-Control requiere que esté instalado y activado 1 plugin…»). Esa pantalla no se puede personalizar porque el código del plugin no llega a cargarse. Ahora Spiral se activa siempre y comprueba él mismo si está el adaptador.
+
+### Añadido
+- `includes/setup.php`: si falta MCP Adapter, Ajustes > Spiral-MCP muestra una pantalla guiada (pasos, explicación en lenguaje llano y un botón «Instalar y activar MCP Adapter» que lo descarga de WordPress.org y lo activa). Si el sitio pide credenciales FTP o no deja instalar, el botón lleva al instalador de WordPress. Un usuario sin permiso para instalar plugins ve a quién pedírselo.
+- Al activar Spiral sin el adaptador, WordPress lleva al usuario a esa pantalla. En el resto del wp-admin se muestra un aviso informativo («Completar la configuración»), no un error.
+- `spiral_mcp_adapter_status()` (`active` / `installed` / `missing`) y el filtro `spiral_mcp_adapter_active`. Cuenta como activo el adaptador que arranca otro plugin: Elementor 4.3+ trae una copia y la arranca (`Server_Bootstrap`).
+
 ## [1.39.1] — 2026-11-21 · Seguridad de las redirecciones
 
 Versión de seguridad. Corrige tres huecos del módulo de redirecciones de 1.39.0 encontrados con las pruebas nuevas de `tests/security.sh`. Actualiza si usas Redirection.

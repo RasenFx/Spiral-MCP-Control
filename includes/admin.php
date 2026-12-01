@@ -224,6 +224,12 @@ function spiral_mcp_admin_render() {
 	if ( ! current_user_can( 'manage_options' ) ) {
 		return;
 	}
+	if ( 'active' !== spiral_mcp_adapter_status() ) {
+		echo '<div class="wrap spiral-mcp-admin">';
+		spiral_mcp_setup_render(); // Falta MCP Adapter: los pasos para instalarlo en lugar de los ajustes.
+		echo '</div>';
+		return;
+	}
 	$tabs = array(
 		'abilities'   => 'Abilities',
 		'permissions' => 'Permisos del agente',
@@ -233,6 +239,9 @@ function spiral_mcp_admin_render() {
 	$tab  = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'abilities'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$tab  = isset( $tabs[ $tab ] ) ? $tab : 'abilities';
 	echo '<div class="wrap spiral-mcp-admin"><h1>Spiral-MCP</h1>';
+	if ( isset( $_GET['setup'] ) && 'done' === $_GET['setup'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		spiral_mcp_setup_render_done();
+	}
 	if ( ! empty( $_GET['updated'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		echo '<div class="notice notice-success is-dismissible"><p>Cambios guardados. Los clientes MCP conectados verán la lista nueva de herramientas al volver a pedirla (en algunos hay que reconectar).</p></div>';
 	}

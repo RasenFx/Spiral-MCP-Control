@@ -6,13 +6,13 @@ El plan de trabajo está en [`docs/ROADMAP.md`](docs/ROADMAP.md). Léelo antes d
 
 ## Requisitos
 - WordPress 6.9+ (Abilities API: `wp_register_ability`, `wp_register_ability_category`).
-- Plugin **MCP Adapter** activo (es el que publica las abilities como herramientas MCP). Declarado en la cabecera como `Requires Plugins: mcp-adapter` (slug de wordpress.org): WordPress no deja activar este plugin sin él.
+- Plugin **MCP Adapter** activo (es el que publica las abilities como herramientas MCP). No se declara con `Requires Plugins` (desde 1.40.0): con esa cabecera WordPress mostraba su pantalla de error al activar sin él, y no se puede personalizar. `includes/setup.php` lo comprueba (`spiral_mcp_adapter_status()`) y, si falta, Ajustes > Spiral-MCP muestra la configuración guiada con instalación en un clic. Elementor 4.3+ arranca su propia copia del adaptador (`Server_Bootstrap`), y eso cuenta como activo.
 - Opcional: YOOtheme Pro activo (o un tema hijo) para el builder, la configuración del tema, las plantillas, la librería y los estilos. Esas 31 abilities llevan `'requires' => 'yootheme'` y sin el tema no se registran.
 - Opcional: un tema de bloques (FSE) para las 7 abilities de plantillas y estilos globales (`'requires' => 'block_theme'`). Los bloques y patrones funcionan con cualquier tema.
 - Opcional: Elementor (probado con 4.3.5; la Document API que se usa existe desde 2.0): las 9 abilities de widgets clásicos llevan `'requires' => 'elementor'`. Su MCP (4.3+, opción `elementor_mcp_enabled`, wp-admin > Elementor > Elementor MCP) solo hace falta para los elementos V4: sus abilities `elementor/*` pasan por los permisos, la auditoría y el catálogo de Spiral.
 - PHP 8.1 como mínimo (lo exige la librería cliente de SPUpdater). El archivo principal no debe usar sintaxis posterior a PHP 7.4: tiene que poder interpretarse para mostrar el aviso de requisitos.
 
-## Estructura actual (v1.39.1)
+## Estructura actual (v1.40.0)
 ```
 spiral-mcp-control.php   cabecera, constantes, comprobación de requisitos, require_once y hooks de activación
 uninstall.php            borra el rol y las capacidades (las tablas solo con el filtro spiral_mcp_uninstall_drop_tables)
@@ -50,6 +50,7 @@ includes/scf.php         Secure Custom Fields (solo si está activo): valores de
 includes/adp.php         Advanced Dynamic Pricing for WooCommerce (solo si está activo): envoltorio de las abilities adp/* de reglas de precios (grupo shop, confirm al borrar, snapshot kind "adp_rule", kses en los textos, purga de caché) y ajustes del plugin (get/update-pricing-settings; snapshot kind "adp_settings")
 includes/redirection.php Redirection (solo si está activo): redirecciones, grupos, prueba de una URL, registros de 404 y de redirecciones, ajustes e instalación de sus tablas, sobre sus modelos (Red_Item, Red_Group…) (+ snapshot kinds "redirect", "redirect_group" y "redirection_settings")
 includes/polylang.php    idiomas (solo si Polylang está activo): idiomas y ajustes, traducciones de contenidos y términos, textos sueltos, menús por idioma y selector; amplía con spiral_mcp_ability_args abilities de contenido, términos, menús y widgets (+ "pll_settings", "pll_menu_locations", "pll_translations", "pll_strings", "pll_language")
+includes/setup.php       configuración guiada si falta MCP Adapter: redirección al activar, aviso, pantalla de pasos e instalación y activación en un clic (admin-post spiral_mcp_setup_adapter)
 includes/admin.php       página Ajustes > Spiral-MCP (solo admin): abilities, permisos del rol del agente, comportamiento y actividad (con restaurar)
 includes/styles.php      CSS adicional (+ snapshot kind "custom_css") y estilo de YOOtheme: catálogo de variables, cambios y estado de compilación
 tests/smoke.sh           prueba de humo por REST (ver "Entorno de desarrollo")
