@@ -27,6 +27,9 @@ Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://
 - Comprobado sin cambios en Spiral: `get-seo`, `update-seo`, `get-seo-settings` y `update-seo-settings` funcionan igual; `WPSEO_Options`, `WPSEO_Option_Titles` y las metas `_yoast_wpseo_*` no cambian.
 - Yoast añade cinco abilities propias (SEO de términos, ajustes de archivos y páginas especiales, Schema del autor). Como el resto de `yoast-seo/*`, exigen sus permisos y el rol del agente las tiene denegadas (comprobado).
 
+### Advanced Dynamic Pricing for WooCommerce 5.0.1 gratuito (desde 5.0.0)
+- Comprobado sin cambios en Spiral, con la prueba de humo completa activando la gratuita en lugar de la Pro 5.0.1. Las abilities `adp/*` (`Ai/Abilities.php`) y la tabla `wdp_rules` no cambian, y siguen ahí `RuleRepository::markRuleAsDeleted()`, `PersistentRuleRepository` y `CacheHelper::flush()` / `flushRulesCache()`. Lo nuevo es la traducción con WPML de los mensajes y comisiones de las reglas.
+
 ## [1.40.0] — 2026-12-01 · Configuración guiada sin MCP Adapter
 
 ### Cambiado
