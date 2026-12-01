@@ -100,11 +100,34 @@ function spiral_mcp_elementor_ability_map() {
 				},
 			),
 		),
-		// Medios.
+		// Deshacer cambios del MCP con las revisiones del documento (4.4+).
+		'elementor/manage-revisions'           => array( 'group' => 'content', 'log' => $post ),
+		// Partes del sitio (Theme Builder: header, footer, single…). Sin Pro es un aviso de "función de Pro"
+		// anotado como lectura; con Pro escribe: 'read' => false para registrarla siempre en la auditoría.
+		'elementor/manage-site-parts'          => array( 'group' => 'design', 'read' => false, 'log' => array( 'type' => 'elementor_site_part' ) ),
+		// Medios (4.4+: subir imágenes por URL o con un enlace de subida; exigen manage_options).
 		'elementor/list-assets'                => array( 'group' => 'media', 'read' => true ),
+		'elementor/upload-media'               => array( 'group' => 'media', 'log' => array( 'type' => 'media', 'purge' => false ) ),
+		'elementor/request-media-upload'       => array( 'group' => 'media', 'log' => array( 'type' => 'media', 'purge' => false ) ),
+		// Ajustes de Elementor (4.4+, exigen manage_options): experimentos, Agent Ready, licencia e info del sistema.
+		'elementor/list-experiments'           => array( 'group' => 'settings', 'read' => true ),
+		'elementor/manage-experiments'         => array( 'group' => 'settings', 'log' => array( 'type' => 'elementor_experiments' ) ),
+		'elementor/enable-agent-ready'         => array( 'group' => 'settings', 'log' => array( 'type' => 'elementor_agent_ready' ) ),
+		'elementor/agent-ready-scan'           => array( 'group' => 'settings', 'log' => array( 'type' => 'elementor_agent_ready' ) ),
+		'elementor/get-license-status'         => array( 'group' => 'settings', 'read' => true ),
+		'elementor/get-system-info'            => array( 'group' => 'settings', 'read' => true ),
+		// Caché de Elementor (CSS y datos renderizados): como purge-cache, sin purga automática después.
+		'elementor/clear-cache'                => array( 'group' => 'cache', 'log' => array( 'type' => 'cache' ) ),
+		// Páginas de la tienda (Pro). Mismo caso que manage-site-parts.
+		'elementor/manage-woocommerce-settings' => array( 'group' => 'shop', 'read' => false, 'log' => array( 'type' => 'wc_settings' ) ),
+		// Envíos de formularios de Elementor (Pro): datos personales de los visitantes, como los clientes
+		// de la tienda; grupo orders, que el rol del agente no tiene por defecto. Mismo caso que manage-site-parts.
+		'elementor/manage-form-submissions'    => array( 'group' => 'orders', 'read' => false, 'log' => array( 'type' => 'elementor_submission' ) ),
 		// Lecturas: esquemas, recursos y guías.
 		'elementor/get-default-styles'         => array( 'group' => 'design', 'read' => true ),
-		'elementor/get-widget-schema'          => array( 'group' => 'design', 'read' => true ),
+		'elementor/get-widget-schema'          => array( 'group' => 'design', 'read' => true ), // hasta 4.3; en 4.4, get-widget-schemas
+		'elementor/get-widget-schemas'         => array( 'group' => 'design', 'read' => true ),
+		'elementor/find-icons'                 => array( 'group' => 'design', 'read' => true ),
 		'elementor/list-widget-schemas'        => array( 'group' => 'design', 'read' => true ),
 		'elementor/list-dynamic-tags'          => array( 'group' => 'design', 'read' => true ),
 		'elementor/list-resources'             => array( 'group' => 'design', 'read' => true ),
@@ -137,7 +160,8 @@ add_filter( 'wp_register_ability_args', function ( $args, $name ) {
 	$info        = $map[ $name ] ?? array( 'group' => 'design' );
 	$groups      = (array) $info['group'];
 	$annotations = (array) ( $args['meta']['annotations'] ?? array() );
-	$read        = ! empty( $info['read'] ) || ! empty( $annotations['readonly'] );
+	// 'read' en el mapa manda sobre la anotación de Elementor (hay escrituras anotadas como readonly).
+	$read        = isset( $info['read'] ) ? (bool) $info['read'] : ! empty( $annotations['readonly'] );
 	$log         = (array) ( $info['log'] ?? array( 'type' => 'elementor' ) );
 	$enabled     = ! in_array( $name, spiral_mcp_disabled_abilities(), true );
 

@@ -441,7 +441,7 @@ Para páginas hechas con widgets clásicos de Elementor (lo habitual). No hace f
 Solo con el MCP de Elementor activado y el Editor Atómico (hay herramientas `elementor/*`). Produce elementos V4, que el editor clásico no administra: si el sitio lo mantiene una persona con widgets clásicos, prefiere la receta «Elementor clásico» con `create-content` + `update-elementor-data {"convert": true}`.
 
 1. `elementor/create-page {"title": "Servicios", "post_type": "page"}`: borrador marcado para Elementor (devuelve `id`). No uses `create-content` para esto: la página no sería de Elementor.
-2. Lee `elementor/style-best-practices` y, para los tipos y props, `elementor/list-widget-schemas` / `elementor/get-widget-schema`. Comprueba los destinos de los enlaces con `list-content` y sube las imágenes con `upload-media` (`elementor/list-assets` las lista por `id`).
+2. Lee `elementor/style-best-practices` y, para los tipos y props, `elementor/list-widget-schemas` / `elementor/get-widget-schemas` (`get-widget-schema` hasta Elementor 4.3). Comprueba los destinos de los enlaces con `list-content` y sube las imágenes con `upload-media` (`elementor/list-assets` las lista por `id`).
 3. `elementor/build-composition {"post_id": <id>, "xml_structure": "…", "dry_run": true}` para validar; repite sin `dry_run` para guardar. La descripción de la herramienta trae el formato.
 4. Revisa: `elementor/create-preview-link {"post_id": <id>}` (o `get-preview-url`) e `inspect-page {"id": <id>}`.
 5. SEO, slug, página madre e imagen destacada: `update-seo` y `update-content` (sin `content`).

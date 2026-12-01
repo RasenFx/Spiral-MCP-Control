@@ -9,6 +9,11 @@ Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://
 - `config_errors` trae ahora `link`, la página de contactform7.com que explica cada aviso. Los avisos nuevos llegan sin traducir, como `stripe_deviation` (6.2.6: un `[stripe]` junto a un `[quiz]` o sin la clase `inert-on-payment-required`); la receta de formularios del skill lo explica.
 - Cambios de CF7 que afectan a lo que escribe el agente: `default:user_*` solo acepta `user_login`, `user_email`, `user_url`, `user_first_name`, `user_last_name`, `user_nickname` y `user_display_name`; las etiquetas especiales `[_post_*]` salen vacías en contenidos no públicos o con contraseña.
 
+### Elementor 4.4.2 (desde 4.4.1; Spiral solo se había probado con 4.3.5)
+- `spiral_mcp_elementor_ability_map()` reconoce las 15 abilities nuevas del MCP de Elementor 4.4 y el cambio de nombre de `get-widget-schema` a `get-widget-schemas`. Antes caían todas en el grupo `design`: ahora `manage-revisions` va en `content`; `upload-media` y `request-media-upload`, en `media` (sin purga automática); experimentos, Agent Ready, licencia e información del sistema, en `settings`; `clear-cache`, en `cache`; `manage-woocommerce-settings` (Pro), en `shop`; y `manage-form-submissions` (Pro, datos personales de los visitantes), en `orders`, que el rol del agente no tiene por defecto.
+- `'read' => false` en el mapa manda sobre la anotación `readonly` de Elementor: `manage-site-parts`, `manage-woocommerce-settings` y `manage-form-submissions` vienen anotadas como lectura (sin Pro solo avisan), pero con Pro escriben. Ahora se registran en la auditoría.
+- Skill: qué herramientas de Elementor 4.4 exigen administrador y cuáles de spiral-mcp usar en su lugar.
+
 ## [1.40.0] — 2026-12-01 · Configuración guiada sin MCP Adapter
 
 ### Cambiado
