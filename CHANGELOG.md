@@ -2,7 +2,7 @@
 
 Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://semver.org/lang/es/).
 
-## [1.41.0] — 2026-12-01 · Compatibilidad con las actualizaciones de plugins de diciembre
+## [1.41.0] — 2026-12-01 · Compatibilidad con las actualizaciones de plugins y tema de diciembre
 
 ### Corregido
 - Un cambio que fallaba (p. ej. un código de aduanas no válido en `update-product`) dejaba guardado el snapshot tomado justo antes, y `restore-snapshot` de un cambio anterior avisaba de un "cambio posterior" que nunca ocurrió. Ahora, si la ability devuelve error, se borran los snapshots de esa ejecución cuyo objeto sigue exactamente igual (y el registro de auditoría ya no apunta a ellos). Si el fallo llegó después de escribir algo, el snapshot se conserva para poder deshacerlo.
@@ -29,6 +29,9 @@ Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://
 ### Yoast SEO 28.9 (desde 28.8)
 - Comprobado sin cambios en Spiral: `get-seo`, `update-seo`, `get-seo-settings` y `update-seo-settings` funcionan igual; `WPSEO_Options`, `WPSEO_Option_Titles` y las metas `_yoast_wpseo_*` no cambian.
 - Yoast añade cinco abilities propias (SEO de términos, ajustes de archivos y páginas especiales, Schema del autor). Como el resto de `yoast-seo/*`, exigen sus permisos y el rol del agente las tiene denegadas (comprobado).
+
+### YOOtheme Pro 5.0.56 (desde 5.0.54)
+- Comprobado sin cambios en Spiral. 5.0.55 y 5.0.56 solo corrigen fallos: el cambio entre editor visual y de código, la edición de la plantilla de búsqueda en vivo, y las etiquetas de filtro de Grid y Gallery, que ahora se decodifican para no salir con entidades HTML escapadas dos veces (solo afecta al front). Los `element.json` no cambian, así que los esquemas con que Spiral valida los elementos son los mismos. El campo de la clave de API recorta espacios (Spiral ya lo hacía y no deja escribirla). Los layouts nuevos llevan `version` 5.0.56, que se lee del tema instalado. Al actualizar se conservan `css/theme.<blog>.css` y `fonts/`.
 
 ### Advanced Dynamic Pricing for WooCommerce 5.0.1 gratuito (desde 5.0.0)
 - Comprobado sin cambios en Spiral, con la prueba de humo completa activando la gratuita en lugar de la Pro 5.0.1. Las abilities `adp/*` (`Ai/Abilities.php`) y la tabla `wdp_rules` no cambian, y siguen ahí `RuleRepository::markRuleAsDeleted()`, `PersistentRuleRepository` y `CacheHelper::flush()` / `flushRulesCache()`. Lo nuevo es la traducción con WPML de los mensajes y comisiones de las reglas.
