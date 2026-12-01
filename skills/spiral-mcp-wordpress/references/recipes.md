@@ -367,7 +367,7 @@ Exigen el permiso `spiral_mcp_orders`, que el agente no tiene por defecto: si re
 1. `list-orders {"status": "processing"}` (pagados y por preparar) y `get-order {"id": <id>}` (líneas, direcciones, notas, reembolsos).
 2. `update-order {"id": <id>, "status": "completed"}`: WooCommerce envía su correo al cliente. Cancelar, marcar como reembolsado o fallido exige `"confirm": true`.
 3. Notas: `add-order-note` (privada por defecto). Con `"customer_note": true` le llega al cliente por correo: enséñale antes el texto al usuario y añade `"confirm": true`.
-4. Reembolso (irreversible): enseña al usuario importe, líneas y motivo, y con su aprobación `create-refund {"order_id": <id>, "line_items": [{"id": <línea>, "quantity": 1, "refund_total": "14.90"}], "reason": "...", "confirm": true}`. Por defecto solo se anota (el dinero se devuelve a mano) y las unidades vuelven al stock; `"api_refund": true` pide a la pasarela que devuelva el dinero.
+4. Reembolso (irreversible): enseña al usuario importe, líneas y motivo, y con su aprobación `create-refund {"order_id": <id>, "line_items": [{"id": <línea>, "quantity": 1, "refund_total": "14.90"}], "reason": "...", "confirm": true}`. Por defecto solo se anota (el dinero se devuelve a mano) y las unidades vuelven al stock; `"api_refund": true` pide a la pasarela que devuelva el dinero. `refund_total` (más `refund_tax`, si lo das) no puede pasar de lo que queda por reembolsar de la línea, impuestos incluidos; si das `amount`, no puede ser menor que la suma de las líneas (sin `amount` se calcula de ellas).
 5. Clientes: `list-customers` y `get-customer` (solo lectura, con sus últimos pedidos).
 
 ## Instalar un plugin

@@ -17,6 +17,12 @@ Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://
 ### Gutenberg 24.5.0 (desde 24.4.2)
 - Comprobado sin cambios en Spiral: bloques, patrones y, simulando Twenty Twenty-Five, plantillas y estilos globales. 24.5.0 no toca el parser ni las APIs que usa `includes/blocks.php`; añade `text-wrap` a los estilos que deja pasar kses y el bloque Cover ya no guarda `data-object-fit`.
 
+### WooCommerce 11.3.1 (desde 11.2.1)
+- Productos y variaciones tienen tres campos nuevos de aduanas: `customs_commodity_code` (código arancelario de 6 a 14 dígitos; WooCommerce quita puntos y espacios), `customs_country_of_origin` (país de origen, dos letras) y `customs_description` (hasta 35 caracteres, texto plano). En una variación, vacío = hereda del producto. Spiral ya los aceptaba porque lee los campos escribibles del esquema; ahora `create-product`, `update-product` y `update-variations` los mencionan en su descripción. Comprobado: crear, cambiar, el error de un código no válido y restaurar el snapshot (también recreando un producto borrado).
+- `create-refund`: WooCommerce 11.3 rechaza un `refund_total` mayor que el total de la línea (impuestos incluidos) y un `amount` menor que la suma de las líneas. Spiral devuelve el error de WooCommerce; la descripción lo avisa. Sin `amount` sigue calculándose de las líneas.
+- Las abilities `woocommerce/*` de WooCommerce añaden `order-notes-query` (notas de un pedido). Como las demás, exigen sus permisos de tienda: el rol del agente las tiene denegadas (comprobado).
+- Las actualizaciones de base de datos de 11.3 (`wc_update_1130_*`, `wc_update_1131_*`) no tocan nada que use Spiral.
+
 ## [1.40.0] — 2026-12-01 · Configuración guiada sin MCP Adapter
 
 ### Cambiado

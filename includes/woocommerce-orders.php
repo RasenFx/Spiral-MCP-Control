@@ -236,7 +236,7 @@ add_action( 'wp_abilities_api_init', function () {
 
 	spiral_mcp_register_ability( 'spiral-mcp/create-refund', array(
 		'label'               => 'Reembolsar un pedido',
-		'description'         => 'Registra un reembolso de un pedido: "amount" (texto, p. ej. "15.00"; si no se indica, la suma de "line_items"), "reason" y opcionalmente "line_items" ([{"id": <id de la línea en get-order>, "quantity": 1, "refund_total": "15.00"}]; esas unidades vuelven al stock salvo con "restock": false). Por defecto solo lo anota en la tienda y el dinero se devuelve a mano; con "api_refund": true pide a la pasarela de pago que devuelva el dinero de verdad (si lo admite). Exige "confirm": true. Irreversible: un reembolso no se puede deshacer ni borrar desde aquí. Enseña antes al usuario el importe y el motivo.',
+		'description'         => 'Registra un reembolso de un pedido: "amount" (texto, p. ej. "15.00"; si no se indica, la suma de "line_items"), "reason" y opcionalmente "line_items" ([{"id": <id de la línea en get-order>, "quantity": 1, "refund_total": "15.00"}]; esas unidades vuelven al stock salvo con "restock": false). WooCommerce rechaza un refund_total mayor que lo que queda por reembolsar de la línea (con impuestos) y un "amount" menor que la suma de las líneas. Por defecto solo lo anota en la tienda y el dinero se devuelve a mano; con "api_refund": true pide a la pasarela de pago que devuelva el dinero de verdad (si lo admite). Exige "confirm": true. Irreversible: un reembolso no se puede deshacer ni borrar desde aquí. Enseña antes al usuario el importe y el motivo.',
 		'category'            => 'spiral-mcp-orders',
 		'group'               => 'orders',
 		'log'                 => array( 'type' => 'order', 'id' => 'order_id' ),
