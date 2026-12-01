@@ -1,6 +1,6 @@
 # Referencia de abilities spiral-mcp/*
 
-Generada a partir de los esquemas registrados por el plugin (v1.39.0). Cada ability trae además su descripción completa en la lista de herramientas MCP: léela allí para los detalles. Aquí está la vista de conjunto: método implícito, parámetros obligatorios (**negrita**) y opcionales.
+Generada a partir de los esquemas registrados por el plugin (v1.41.0). Cada ability trae además su descripción completa en la lista de herramientas MCP: léela allí para los detalles. Aquí está la vista de conjunto: método implícito, parámetros obligatorios (**negrita**) y opcionales.
 
 Las abilities de YOOtheme (layouts, `get-yootheme-layout`, áreas del tema, configuración, plantillas, biblioteca, librería online y estilo) solo existen si YOOtheme Pro es el tema activo, y las de plantillas y estilos globales de Gutenberg (`list-block-templates` … `update-global-styles`), solo con un tema de bloques. En un sitio con Elementor el diseño va por las herramientas `elementor/*` de su MCP, y con Secure Custom Fields la estructura de los campos (grupos, campos, tipos, taxonomías y páginas de opciones) por las `scf/*` que registra SCF; ninguna de las dos está en esta referencia (Spiral solo las envuelve): lee su descripción en la lista de herramientas (ver «Sitios con Elementor» y «Campos personalizados» en `SKILL.md`).
 

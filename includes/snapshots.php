@@ -81,6 +81,40 @@ function spiral_mcp_snapshot_capture( $kind, $ref, $note = '' ) {
 	return spiral_mcp_snapshot_take( $kind, $ref, call_user_func( $kinds[ $kind ]['capture'], $ref ), $note );
 }
 
+/**
+ * Tras una ejecución fallida: borra los snapshots de $ids cuyo objeto sigue exactamente igual
+ * (la escritura no llegó a hacerse) y devuelve los que quedan. Si el fallo llegó después de
+ * escribir algo, el estado difiere y el snapshot se conserva para poder deshacerlo; ante la
+ * duda (tipo sin 'capture', captura que falla) también se conserva.
+ */
+function spiral_mcp_snapshot_discard_unchanged( array $ids ) {
+	global $wpdb;
+	$kinds = spiral_mcp_snapshot_kinds();
+	$table = spiral_mcp_table( 'snapshots' );
+	$kept  = array();
+	foreach ( $ids as $id ) {
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT id, kind, ref, data FROM ' . $table . ' WHERE id = %d', (int) $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( ! $row ) {
+			continue;
+		}
+		$same = false;
+		if ( isset( $kinds[ $row->kind ]['capture'] ) ) {
+			try {
+				$now  = call_user_func( $kinds[ $row->kind ]['capture'], $row->ref );
+				$same = ! is_wp_error( $now ) && serialize( $now ) === $row->data; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize
+			} catch ( Throwable $e ) {
+				$same = false;
+			}
+		}
+		if ( $same ) {
+			$wpdb->delete( $table, array( 'id' => (int) $row->id ), array( '%d' ) );
+		} else {
+			$kept[] = (int) $row->id;
+		}
+	}
+	return $kept;
+}
+
 /** Lee un snapshot (con sus datos) o WP_Error. */
 function spiral_mcp_snapshot_get( $id ) {
 	global $wpdb;

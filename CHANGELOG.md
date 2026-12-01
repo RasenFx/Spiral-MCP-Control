@@ -4,6 +4,9 @@ Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://
 
 ## [1.41.0] — 2026-12-01 · Compatibilidad con las actualizaciones de plugins de diciembre
 
+### Corregido
+- Un cambio que fallaba (p. ej. un código de aduanas no válido en `update-product`) dejaba guardado el snapshot tomado justo antes, y `restore-snapshot` de un cambio anterior avisaba de un "cambio posterior" que nunca ocurrió. Ahora, si la ability devuelve error, se borran los snapshots de esa ejecución cuyo objeto sigue exactamente igual (y el registro de auditoría ya no apunta a ellos). Si el fallo llegó después de escribir algo, el snapshot se conserva para poder deshacerlo.
+
 ### Contact Form 7 6.2.6 (desde 6.2.4.1)
 - Comprobado: listar, leer, crear, editar y borrar formularios funcionan igual. Spiral no usa `WPCF7_SWV_Schema::to_array()` ni `add_rule()` (obsoletos desde 6.2 y con aviso desde 6.2.6).
 - `config_errors` trae ahora `link`, la página de contactform7.com que explica cada aviso. Los avisos nuevos llegan sin traducir, como `stripe_deviation` (6.2.6: un `[stripe]` junto a un `[quiz]` o sin la clase `inert-on-payment-required`); la receta de formularios del skill lo explica.

@@ -99,6 +99,10 @@ function spiral_mcp_log_run( $name, $execute, $input, array $log ) {
 		$result = new WP_Error( 'spiral_mcp_exception', 'Error interno al ejecutar la ability: ' . $e->getMessage() );
 	}
 	$snapshots = spiral_mcp_snapshot_collect( false );
+	if ( $snapshots && is_wp_error( $result ) ) {
+		// Un snapshot de algo que no llegó a cambiar haría que restore-snapshot avisara de un cambio posterior que no existe.
+		$snapshots = spiral_mcp_snapshot_discard_unchanged( $snapshots );
+	}
 
 	list( $type, $id ) = spiral_mcp_log_object( $log, $input, $result );
 	spiral_mcp_log_write( array(
