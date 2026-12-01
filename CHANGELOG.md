@@ -2,6 +2,13 @@
 
 Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://semver.org/lang/es/).
 
+## [1.41.0] — 2026-12-01 · Compatibilidad con las actualizaciones de plugins de diciembre
+
+### Contact Form 7 6.2.6 (desde 6.2.4.1)
+- Comprobado: listar, leer, crear, editar y borrar formularios funcionan igual. Spiral no usa `WPCF7_SWV_Schema::to_array()` ni `add_rule()` (obsoletos desde 6.2 y con aviso desde 6.2.6).
+- `config_errors` trae ahora `link`, la página de contactform7.com que explica cada aviso. Los avisos nuevos llegan sin traducir, como `stripe_deviation` (6.2.6: un `[stripe]` junto a un `[quiz]` o sin la clase `inert-on-payment-required`); la receta de formularios del skill lo explica.
+- Cambios de CF7 que afectan a lo que escribe el agente: `default:user_*` solo acepta `user_login`, `user_email`, `user_url`, `user_first_name`, `user_last_name`, `user_nickname` y `user_display_name`; las etiquetas especiales `[_post_*]` salen vacías en contenidos no públicos o con contraseña.
+
 ## [1.40.0] — 2026-12-01 · Configuración guiada sin MCP Adapter
 
 ### Cambiado

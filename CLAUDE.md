@@ -12,7 +12,7 @@ El plan de trabajo está en [`docs/ROADMAP.md`](docs/ROADMAP.md). Léelo antes d
 - Opcional: Elementor (probado con 4.3.5; la Document API que se usa existe desde 2.0): las 9 abilities de widgets clásicos llevan `'requires' => 'elementor'`. Su MCP (4.3+, opción `elementor_mcp_enabled`, wp-admin > Elementor > Elementor MCP) solo hace falta para los elementos V4: sus abilities `elementor/*` pasan por los permisos, la auditoría y el catálogo de Spiral.
 - PHP 8.1 como mínimo (lo exige la librería cliente de SPUpdater). El archivo principal no debe usar sintaxis posterior a PHP 7.4: tiene que poder interpretarse para mostrar el aviso de requisitos.
 
-## Estructura actual (v1.40.0)
+## Estructura actual (v1.41.0)
 ```
 spiral-mcp-control.php   cabecera, constantes, comprobación de requisitos, require_once y hooks de activación
 uninstall.php            borra el rol y las capacidades (las tablas solo con el filtro spiral_mcp_uninstall_drop_tables)
@@ -225,6 +225,12 @@ Las 31 abilities de YOOtheme (`get/update-yootheme-layout`, `get/update-theme-la
 - **YOOtheme**: plantillas con condición `query.locale` por idioma; la configuración del tema (footer, header) es común a todos los idiomas.
 - **Caché de idiomas** (transient `pll_languages_list`): guarda las URLs de cada idioma y su portada (`page_on_front`). Tras cambiar ajustes, `PLL()->model->clean_languages_cache()`. La portada de cada idioma solo la calcula `PLL_Static_Pages` (filtro `pll_additional_language_data`), que en REST solo se carga si al empezar la petición la portada ya era una página: si se cambia en la petición, hay que cargarlo (`spiral_mcp_pll_front_page_changed()`). Con `redirect_lang` = false, `/en/` redirige a `/en/<slug-de-la-portada>/`.
 - Usuario NOOP en la versión gratuita: no hay restricciones de traductor.
+
+## Lo que ya sabemos de Contact Form 7 (6.2.6, comprobado en local)
+- Formularios = posts `wpcf7_contact_form`; se manejan con `WPCF7_ContactForm` (`get_template()`, `set_properties()`, `save()`), `wpcf7_save_contact_form()` y `wpcf7_contact_form()` (ID, hash con `wpcf7_get_contact_form_by_hash()` o título). Permisos propios por meta-capacidad: `wpcf7_read_contact_forms`, `wpcf7_edit_contact_forms`, `wpcf7_delete_contact_forms`.
+- **Validador de configuración** (`WPCF7_ConfigValidator`: `validate()`, `save()`, `collect_error_messages()` → `message` + `link` a `contactform7.com/configuration-errors/<código>`). Los códigos válidos están en `WPCF7_ConfigValidator::error_codes` (filtro `wpcf7_config_validator_available_error_codes`); 6.2.6 añadió `stripe_deviation` (un `[stripe]` con etiquetas `not-for-stripe` como `[quiz]`, o sin `inert-on-payment-required` en la plantilla) y subió `last_important_update` a 6.2.6 (wp-admin pide revalidar todos los formularios). Spiral no depende de los códigos: devuelve todos los avisos con su enlace.
+- `WPCF7_SWV_Schema::to_array()` / `add_rule()` están obsoletos (avisan desde 6.2.6): usar `toArray()` / `addRule()`.
+- `default:user_*` (6.2.6) solo acepta `user_login`, `user_email`, `user_url`, `user_first_name`, `user_last_name`, `user_nickname` y `user_display_name`. Las etiquetas especiales `[_post_*]` salen vacías si el contenido no es público o tiene contraseña.
 
 ## Entorno de desarrollo
 - WordPress local de pruebas con YOOtheme Pro, MCP Adapter, Gutenberg 24.4.1, Elementor 4.3.5 (su MCP desactivado; ver arriba cómo simularlo), Custom Post Type UI 1.19.3, Secure Custom Fields 6.9.7, Advanced Dynamic Pricing for WooCommerce 5.0.0 (gratuito), Redirection 5.10.1 (tablas creadas con `setup-redirection`, vigilando `post` y `page`) y este plugin enlazado (junction en `wp-content/plugins/Spiral-MCP-Control`).

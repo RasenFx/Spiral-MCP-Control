@@ -78,7 +78,12 @@ function spiral_mcp_cf7_config_errors( WPCF7_ContactForm $form, $save = false ) 
 	$out = array();
 	foreach ( $validator->collect_error_messages( array( 'decodes_html_entities' => true ) ) as $section => $messages ) {
 		foreach ( $messages as $m ) {
-			$out[] = array( 'section' => $section, 'message' => wp_strip_all_tags( $m['message'] ) );
+			$error = array( 'section' => $section, 'message' => wp_strip_all_tags( $m['message'] ) );
+			// Página de contactform7.com que explica el aviso y cómo corregirlo (los avisos nuevos llegan sin traducir).
+			if ( ! empty( $m['link'] ) ) {
+				$error['link'] = $m['link'];
+			}
+			$out[] = $error;
 		}
 	}
 	return $out;
