@@ -23,6 +23,10 @@ Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://
 - Las abilities `woocommerce/*` de WooCommerce añaden `order-notes-query` (notas de un pedido). Como las demás, exigen sus permisos de tienda: el rol del agente las tiene denegadas (comprobado).
 - Las actualizaciones de base de datos de 11.3 (`wc_update_1130_*`, `wc_update_1131_*`) no tocan nada que use Spiral.
 
+### Yoast SEO 28.9 (desde 28.8)
+- Comprobado sin cambios en Spiral: `get-seo`, `update-seo`, `get-seo-settings` y `update-seo-settings` funcionan igual; `WPSEO_Options`, `WPSEO_Option_Titles` y las metas `_yoast_wpseo_*` no cambian.
+- Yoast añade cinco abilities propias (SEO de términos, ajustes de archivos y páginas especiales, Schema del autor). Como el resto de `yoast-seo/*`, exigen sus permisos y el rol del agente las tiene denegadas (comprobado).
+
 ## [1.40.0] — 2026-12-01 · Configuración guiada sin MCP Adapter
 
 ### Cambiado
