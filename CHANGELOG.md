@@ -14,6 +14,9 @@ Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://
 - `'read' => false` en el mapa manda sobre la anotación `readonly` de Elementor: `manage-site-parts`, `manage-woocommerce-settings` y `manage-form-submissions` vienen anotadas como lectura (sin Pro solo avisan), pero con Pro escriben. Ahora se registran en la auditoría.
 - Skill: qué herramientas de Elementor 4.4 exigen administrador y cuáles de spiral-mcp usar en su lugar.
 
+### Gutenberg 24.5.0 (desde 24.4.2)
+- Comprobado sin cambios en Spiral: bloques, patrones y, simulando Twenty Twenty-Five, plantillas y estilos globales. 24.5.0 no toca el parser ni las APIs que usa `includes/blocks.php`; añade `text-wrap` a los estilos que deja pasar kses y el bloque Cover ya no guarda `data-object-fit`.
+
 ## [1.40.0] — 2026-12-01 · Configuración guiada sin MCP Adapter
 
 ### Cambiado
