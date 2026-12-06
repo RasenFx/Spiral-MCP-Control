@@ -74,6 +74,7 @@ function spiral_mcp_log_write( array $row ) {
 		array(
 			'created_at'  => current_time( 'mysql', true ),
 			'user_id'     => get_current_user_id(),
+			'actor'       => function_exists( 'spiral_mcp_service_actor' ) ? spiral_mcp_service_actor() : '',
 			'ability'     => substr( (string) $row['ability'], 0, 100 ),
 			'object_type' => substr( (string) $row['object_type'], 0, 40 ),
 			'object_id'   => substr( (string) $row['object_id'], 0, 100 ),
@@ -82,7 +83,7 @@ function spiral_mcp_log_write( array $row ) {
 			'snapshot_id' => $row['snapshot_id'] ? (int) $row['snapshot_id'] : null,
 			'duration_ms' => (int) $row['duration_ms'],
 		),
-		array( '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%d' )
+		array( '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d' )
 	);
 }
 
@@ -124,6 +125,7 @@ function spiral_mcp_log_out( $row ) {
 		'id'          => (int) $row->id,
 		'created_at'  => spiral_mcp_utc_date( $row->created_at ),
 		'user_id'     => (int) $row->user_id,
+		'actor'       => isset( $row->actor ) ? (string) $row->actor : '',
 		'ability'     => $row->ability,
 		'object_type' => $row->object_type,
 		'object_id'   => $row->object_id,
@@ -175,7 +177,7 @@ add_action( 'wp_abilities_api_init', function () {
 
 	spiral_mcp_register_ability( 'spiral-mcp/list-activity', array(
 		'label'               => 'Listar actividad',
-		'description'         => 'Lista el registro de auditoría: cada ejecución de una ability que escribe (fecha UTC, usuario, ability, objeto afectado, entrada con claves sensibles ocultas, resultado "ok" o código de error, snapshot_id del estado anterior y duración). Más reciente primero. Para deshacer un cambio, pasa su snapshot_id a spiral-mcp/restore-snapshot.',
+		'description'         => 'Lista el registro de auditoría: cada ejecución de una ability que escribe (fecha UTC, usuario, actor —la persona que la pidió, cuando llegó por el servicio RasenFx—, ability, objeto afectado, entrada con claves sensibles ocultas, resultado "ok" o código de error, snapshot_id del estado anterior y duración). Más reciente primero. Para deshacer un cambio, pasa su snapshot_id a spiral-mcp/restore-snapshot.',
 		'category'            => 'spiral-mcp-activity',
 		'group'               => spiral_mcp_groups(),
 		'input_schema'        => array(

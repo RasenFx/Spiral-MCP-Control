@@ -235,6 +235,7 @@ function spiral_mcp_admin_render() {
 		'permissions' => 'Permisos del agente',
 		'behavior'    => 'Comportamiento',
 		'activity'    => 'Actividad',
+		'service'     => 'Servicio RasenFx',
 	);
 	$tab  = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'abilities'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$tab  = isset( $tabs[ $tab ] ) ? $tab : 'abilities';
@@ -261,6 +262,8 @@ function spiral_mcp_admin_render() {
 		spiral_mcp_admin_render_behavior();
 	} elseif ( 'activity' === $tab ) {
 		spiral_mcp_admin_render_activity();
+	} elseif ( 'service' === $tab ) {
+		spiral_mcp_service_admin_render();
 	} else {
 		spiral_mcp_admin_render_abilities();
 	}
@@ -555,7 +558,7 @@ function spiral_mcp_admin_render_activity() {
 			?>
 			<tr>
 				<td title="<?php echo esc_attr( $row->created_at ); ?> UTC"><?php echo esc_html( wp_date( 'Y-m-d H:i', $time ) ); ?><br><span class="description"><?php echo esc_html( sprintf( 'hace %s', human_time_diff( $time ) ) ); ?></span></td>
-				<td><?php echo esc_html( $name( $row->user_id ) ); ?></td>
+				<td><?php echo esc_html( $name( $row->user_id ) . ( ! empty( $row->actor ) ? ' · ' . $row->actor : '' ) ); ?></td>
 				<td><code><?php echo esc_html( preg_replace( '#^spiral-mcp/#', '', $row->ability ) ); ?></code>
 					<?php if ( null !== $input && array() !== $input ) : ?>
 						<details><summary class="description">Entrada</summary><pre style="white-space:pre-wrap;max-width:60ch;max-height:20em;overflow:auto;font-size:11px"><?php echo esc_html( wp_json_encode( $input, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ); ?></pre></details>

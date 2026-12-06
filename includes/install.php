@@ -22,6 +22,7 @@ function spiral_mcp_install_tables() {
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   created_at datetime NOT NULL,
   user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  actor varchar(100) NOT NULL DEFAULT '',
   ability varchar(100) NOT NULL DEFAULT '',
   object_type varchar(40) NOT NULL DEFAULT '',
   object_id varchar(100) NOT NULL DEFAULT '',

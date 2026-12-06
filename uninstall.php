@@ -20,6 +20,13 @@ foreach ( wp_roles()->role_objects as $spiral_mcp_role ) {
 }
 
 wp_clear_scheduled_hook( 'spiral_mcp_daily_cleanup' );
+
+// Servicio RasenFx: se revoca la contraseña de aplicación que tenía la pasarela.
+$spiral_mcp_service = get_option( 'spiral_mcp_service', array() );
+if ( is_array( $spiral_mcp_service ) && ! empty( $spiral_mcp_service['user_id'] ) && ! empty( $spiral_mcp_service['app_password_uuid'] ) && class_exists( 'WP_Application_Passwords' ) ) {
+	WP_Application_Passwords::delete_application_password( (int) $spiral_mcp_service['user_id'], (string) $spiral_mcp_service['app_password_uuid'] );
+}
+delete_option( 'spiral_mcp_service' );
 delete_option( 'spiral_mcp_db_version' );
 delete_option( 'spiral_mcp_style_dirty' );
 delete_option( 'spiral_mcp_disabled_abilities' );

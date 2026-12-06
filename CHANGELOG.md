@@ -2,6 +2,19 @@
 
 Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://semver.org/lang/es/).
 
+## [1.42.0] — sin publicar · Vinculación con el servicio RasenFx
+
+### Añadido
+- Pestaña **Servicio RasenFx** en Ajustes > Spiral-MCP, para vincular el sitio con la pasarela MCP alojada (servicio de pago, todavía sin lanzar). Se pega el código que da el portal y el plugin crea el usuario `spiral-servicio` con el rol *Agente Spiral-MCP* y una contraseña de aplicación que solo conoce el servicio. Desde la misma pestaña se comprueba el estado y se desvincula, lo que revoca la contraseña.
+- Antes de vincular se comprueba que el sitio usa HTTPS, que las contraseñas de aplicación están disponibles y que MCP Adapter está activo. Al vincular, el sitio se llama a sí mismo con la contraseña nueva: si el servidor no pasa la cabecera `Authorization` a PHP (Apache con mod_fcgid), lo explica y dice qué línea añadir al `.htaccess`.
+- El sitio avisa al servicio una vez al día (con la tarea diaria que ya existía) y actualiza su estado. Si el servicio ya no lo reconoce, borra la vinculación y revoca la contraseña.
+- El registro de auditoría guarda el **actor**: la persona de la cuenta que hizo la petición cuando llega por el servicio. Se ve en la pestaña Actividad y en `list-activity` (campo `actor`). Solo se acepta si la petición entra con el usuario del servicio.
+
+### Cambiado
+- El servicio nunca tiene más acceso que el rol del agente. Si ya existe un usuario `spiral-servicio` con otro rol, la vinculación se rechaza en lugar de reutilizarlo.
+- La tabla `spiral_mcp_log` gana la columna `actor` (se añade sola al actualizar).
+- Al desinstalar se revoca la contraseña del servicio y se borra la opción `spiral_mcp_service`.
+
 ## [1.41.0] — 2026-12-01 · Compatibilidad con las actualizaciones de plugins y tema de diciembre
 
 ### Corregido
