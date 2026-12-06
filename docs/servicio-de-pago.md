@@ -1,18 +1,18 @@
 # Servicio de pago: pasarela MCP alojada para Spiral
 
-**Estado:** planificado (2026-12-01), aprobado para hacerlo en un futuro cercano. Todavía no se ha implementado nada.
+**Estado:** planificado (2026-12-01) y ampliado el 2026-12-06 con cuentas para individuales y agencias, varios sitios por cuenta, miembros de equipo y marca blanca. Aprobado. Todavía no se ha implementado nada.
 
 ## Contexto
 Hoy cada WordPress es su propio servidor MCP. El cliente instala Spiral y MCP Adapter, crea un usuario con el rol del agente, genera una Application Password y configura su IA con `https://su-sitio/wp-json/mcp/mcp-adapter-default-server`. Son demasiados pasos técnicos, y con claude.ai web o móvil no es sencillo.
 
-La idea es ofrecer un **servicio de pago por suscripción por sitio**:
+La idea es ofrecer un **servicio de pago por suscripción**, para personas individuales y para agencias, con un plan base que incluye N sitios y un precio por cada sitio extra:
 1. El cliente se registra en el portal de RasenFx y paga.
 2. Instala Spiral en su WordPress y pulsa **Conectar con RasenFx**.
 3. En su IA (Claude, ChatGPT, Cursor…) añade una sola URL, `https://mcp.rasenfx.com/mcp`, o elige el conector en el directorio de su IA. Entra con su cuenta mediante OAuth y elige el sitio.
 
 El plugin sigue siendo gratuito (GPL) y se puede seguir usando con conexión directa. Lo que se cobra es la comodidad, la conexión desde cualquier IA y la gestión de varios sitios.
 
-Decisiones tomadas: pasarela alojada, ampliar SPUpdater (`plugins.rasenfx.com`) y cobrar una suscripción por sitio.
+Decisiones tomadas: pasarela alojada y ampliar SPUpdater (`plugins.rasenfx.com`). Desde el 2026-12-06: la cuenta (no el usuario) es la dueña de los sitios y de la suscripción, se cobra un plan base más sitios extra, las agencias tienen miembros de equipo y marca blanca, y el primer lanzamiento es solo la pasarela.
 
 ## Arquitectura
 ```
@@ -24,17 +24,118 @@ IA del cliente ──(MCP Streamable HTTP + OAuth 2.1)──► Pasarela (SPUpda
 ```
 La pasarela es un **proxy de MCP a MCP**. No reimplementa ninguna herramienta: reenvía `initialize`, `tools/list` y `tools/call` al MCP Adapter del sitio. Así cada sitio ofrece sus propias abilities (YOOtheme, Elementor, WooCommerce…) y los permisos, la auditoría y los snapshots siguen funcionando igual que ahora.
 
+## Cuentas, agencias y varios sitios (2026-12-06)
+Esta sección manda sobre lo que digan los componentes de más abajo cuando hablen de "usuario" como dueño de los sitios o de `max_sites`.
+
+### 1. La cuenta pasa a ser el dueño (no el usuario)
+Los miembros de equipo obligan a separar "quién paga y posee los sitios" de "quién inicia sesión".
+
+- **`Account`** (nuevo): `name`, `type` (`individual` | `agency`), `owner_id`, `branding` (JSON, ver "Marca blanca").
+- **`AccountMember`** (nuevo): `account_id`, `user_id`, `role` (`owner`, `admin`, `member`), `all_sites` (bool).
+- **`account_member_site`** (pivote): sitios permitidos a un miembro cuando `all_sites` es false.
+- **`AccountInvitation`**: correo, rol, token de un solo uso, caducidad de 7 días.
+- **`Subscription`** gana `account_id`. `user_id` se conserva para las licencias de plugins que ya existen.
+- **`Site`** (el del plan anterior) cuelga de `account_id` en lugar de `user_id`.
+
+Un cliente individual es una cuenta con un solo miembro, creada sola al registrarse. Así hay un único camino de código para individuales y agencias, y un individual puede pasar a agencia cambiando de plan.
+
+Permisos por rol:
+| Rol | Sitios | Miembros | Facturación y marca |
+|---|---|---|---|
+| owner | todos | sí | sí |
+| admin | todos | sí | no |
+| member | los asignados; conectar su IA y ver el estado | no | no |
+
+### 2. Cupo de sitios: base + extras
+- **`Plan`** gana `included_sites`, `max_extra_sites` (null = sin tope), `max_members`, `extra_site_provider_ref` (el producto "sitio extra" de WooCommerce) y `features` (JSON).
+- **`Subscription`** gana `extra_sites` (entero).
+- **Cupo** = `plan.included_sites + subscription.extra_sites`. Un método `Account::siteQuota()` y otro `Account::canAddSite()` son la única fuente; los usan el portal, la API de vinculación y la pasarela.
+- **Cobro en WooCommerce Subscriptions**: la suscripción lleva dos líneas, el plan base y "sitio extra × N". `ProcessWebhookCall` lee la cantidad de la segunda línea y actualiza `extra_sites` en `subscription.updated`.
+- **Añadir un sitio extra**: el portal lleva a la tienda para cambiar la cantidad; el cupo sube cuando llega el webhook. No se añaden sitios "a crédito".
+- **Bajar el cupo** con sitios de más: no se borra nada. Los sitios sobrantes (los vinculados más tarde) pasan a `suspended` y el dueño elige en el portal cuáles quedan activos.
+- **Por comprobar antes de la fase 5**: que el webhook de WooCommerce Subscriptions envía las líneas con su cantidad al cambiarla a mitad de periodo, cómo prorratea, y que la pasarela (PagoPlux) cobra el importe nuevo. Ver "Medios de pago".
+
+### 3. Planes (precios pendientes)
+| Plan | Sitios incluidos | Sitios extra | Miembros | Marca blanca |
+|---|---|---|---|---|
+| Individual | 1 | hasta 2 | 1 | no |
+| Profesional | 3 | sí | 1 | no |
+| Agencia | 10 | sí, más baratos | hasta 10 | sí |
+
+Las cifras son una propuesta de partida. Cuando lleguen los servicios de valor añadido se reparten con `features`, sin cambiar la estructura.
+
+### 4. OAuth y pasarela con miembros
+- El token OAuth se emite para **usuario + sitio**, como estaba previsto. La pantalla de consentimiento lista solo los sitios activos que ese miembro puede usar, de todas las cuentas a las que pertenece.
+- La pasarela comprueba en cada petición, además de lo ya previsto, que el usuario **sigue siendo miembro** y conserva acceso a ese sitio.
+- Quitar a un miembro o retirarle un sitio **revoca sus tokens** de inmediato.
+- El registro de metadatos de la pasarela guarda `user_id`, para que la agencia vea quién usó qué sitio (pantalla "Actividad" del portal). En el WordPress todas las llamadas siguen saliendo como `spiral-servicio`; la pasarela añade una cabecera `X-Spiral-Actor` con el nombre del miembro y el plugin la anota en `spiral_mcp_log`.
+- Límite de peticiones por sitio y, además, por cuenta.
+
+### 5. Marca blanca (plan Agencia)
+- `Account.branding`: nombre comercial, logo, color, nombre del remitente y correo de respuesta.
+- **En la v1 se aplica a** los correos de invitación y avisos a los miembros, y a la cabecera del portal cuando un miembro entra en la cuenta de la agencia.
+- **Más adelante**, con los servicios de valor añadido: informes de SEO y seguridad en PDF y correos con la marca de la agencia.
+- **Límite que hay que decir al vender**: el conector en los directorios de Claude y ChatGPT se llama siempre igual (RasenFx o Spiral), y la URL es `mcp.rasenfx.com`. Un dominio propio por agencia no entra en este plan.
+
+### 6. Portal
+- **Mis sitios**: cupo usado ("4 de 10"), añadir (código de vinculación), suspender, desvincular, elegir activos si hay exceso.
+- **Equipo** (solo si el plan tiene más de un miembro): invitar, cambiar rol, asignar sitios, quitar.
+- **Facturación**: plan, sitios extra, enlace a la tienda.
+- **Marca** (plan Agencia) y **Actividad**.
+- Selector de cuenta en la cabecera para quien pertenece a varias.
+- En `/admin`, recursos de Filament para `Account`, `Site` y miembros.
+
+## Medios de pago (2026-12-06)
+El servicio se lanza en **Ecuador cobrando con PagoPlux**. Más adelante se añadirán otros medios de pago para otros países.
+
+### Dónde se cobra
+- **En la tienda WooCommerce** con WooCommerce Subscriptions, como ya estaba previsto. PagoPlux entra como una pasarela más de la tienda, con su plugin.
+- **SPUpdater no cobra ni conoce la pasarela.** Sigue recibiendo los webhooks de WooCommerce (`provider = woo`). Por eso añadir un medio de pago no toca SPUpdater ni el plugin Spiral.
+- **Un país nuevo = una pasarela nueva activada en la tienda** (Stripe, PayPal, Mercado Pago…). La tienda muestra a cada cliente las pasarelas de su país de facturación, con el filtro `woocommerce_available_payment_gateways`.
+- **Moneda: dólares (USD) para todos.** Ecuador usa el dólar, así que hay un solo precio y no hace falta multimoneda. Precios locales por país, solo si algún día compensa.
+- Un checkout propio en el portal (SPUpdater hablando con las pasarelas por API) quedó descartado para el lanzamiento.
+
+### Qué guarda SPUpdater
+Solo datos informativos, que llegan en el payload de WooCommerce:
+- `Subscription.payment_method` (por ejemplo `pagoplux`) y `Subscription.currency`.
+- `Subscription.renewal_mode`: `auto` o `manual`.
+- `Account.country`.
+
+El portal los muestra en Facturación y sirven para las estadísticas por país y por medio de pago.
+
+### Renovación automática o manual
+No está confirmado que el plugin de PagoPlux renueve solo las suscripciones de WooCommerce Subscriptions. PagoPlux anuncia cargos recurrentes y tokenización, pero no hay documentación pública que lo detalle.
+
+- **Si renueva solo**: flujo normal, sin cambios.
+- **Si no (plan B)**: renovación manual de WooCommerce Subscriptions. En cada periodo la tienda crea el pedido de renovación y envía al cliente un enlace de pago; la suscripción queda en espera hasta que paga.
+  - SPUpdater necesita un **periodo de gracia**: los sitios siguen activos unos días después de `renews_at` (7 de partida) antes de suspenderse, con avisos por correo y en el portal.
+  - Hace falta un evento nuevo en los webhooks, `SubscriptionOnHold`, junto a los tres que ya existen (`PurchaseCompleted`, `SubscriptionRenewed`, `SubscriptionCancelled`), en `app/Webhooks/` y `ProcessWebhookCall`.
+  - Conviene ofrecer **pago anual** con descuento: una renovación manual al año molesta mucho menos que doce.
+- El periodo de gracia se implementa en cualquier caso: también cubre una tarjeta rechazada con renovación automática.
+
+### Comprobar con PagoPlux antes de la fase 5
+1. Si su plugin es compatible con WooCommerce Subscriptions y cobra las renovaciones sin intervención del cliente.
+2. Si admite cambiar el importe entre renovaciones (los sitios extra cambian la cuota).
+3. Qué tarjetas acepta. Un blog de terceros dice que no procesa Diners ni Discover; hay que confirmarlo, porque Diners pesa en Ecuador.
+4. Si acepta tarjetas emitidas fuera de Ecuador, y con qué comisión.
+5. Si hay entorno de pruebas (sandbox) y si los reembolsos se pueden hacer desde WooCommerce.
+6. Comisiones y plazo de liquidación.
+
+### Facturación e impuestos
+- Las ventas en Ecuador necesitan **factura electrónica del SRI** con su IVA. Hay que elegir cómo se emite desde los pedidos de WooCommerce (un plugin de facturación electrónica o el sistema contable).
+- Las ventas a clientes de otros países pueden tributar distinto. **Consultarlo con el contador** antes de abrir cada país.
+
 ## Componentes
 
 ### 1. SPUpdater: cuentas, sitios y cobro
 Ya existen `User`, `Plan`, `Subscription`, `License`, `Activation`, el portal (Fortify y Livewire) y los webhooks de WooCommerce.
 - **Modelo nuevo `Site`** con estos campos:
-  - `user_id` y `subscription_id`.
+  - `account_id` y `subscription_id`.
   - `url`, `name` y `status` (`pending`, `active`, `suspended`, `revoked`).
   - `mcp_endpoint`.
   - `credential`, cifrada con el cast `encrypted` de Laravel.
   - `plugin_version`, `last_seen_at` y `paired_at`.
-- **Plan**: un campo `max_sites`. Un sitio solo está activo si su suscripción está activa y queda cupo. Los webhooks que ya existen (`subscription.cancelled`…) suspenden los sitios automáticamente.
+- **Plan**: `included_sites` más los `extra_sites` de la suscripción (ver "Cupo de sitios"). Un sitio solo está activo si su suscripción está activa y queda cupo. Los webhooks que ya existen (`subscription.cancelled`…) suspenden los sitios automáticamente.
 - **Portal → Mis sitios**:
   - Añadir un sitio, que genera un código de vinculación de un solo uso que caduca en 15 minutos.
   - Ver el estado y la URL MCP para copiar.
@@ -138,14 +239,8 @@ Los tres servicios se ofrecen de dos formas:
   - Picos de inicios de sesión fallidos.
 - **Alertas** por correo y en el portal. Herramienta `rasenfx/security-status` para que la IA explique los problemas y, si el cliente quiere, los corrija: por ejemplo, actualizar un plugin vulnerable con `update-plugin`, que ya tiene los dos cerrojos.
 
-### Planes sugeridos (precios pendientes)
-| Plan | Incluye |
-|---|---|
-| Básico | Pasarela MCP para 1 sitio |
-| Pro | Básico + optimización de imágenes + análisis SEO |
-| Agencia | Pro + monitorización de seguridad + varios sitios e informes con su marca |
-
-El modelo `Plan` de SPUpdater lleva `max_sites` y un campo `features` (JSON) que la pasarela y el heartbeat consultan.
+### Planes
+Ver "Planes (precios pendientes)" en la sección de cuentas. Los servicios de valor añadido se repartirán entre esos planes con el campo `features` (JSON) de `Plan`, que la pasarela y el heartbeat consultan.
 
 ## Plugin gratuito y complemento Pro (en evaluación, 2026-12-02)
 La idea es que el plugin gratuito tenga funciones limitadas y que el uso completo sea de pago. Por ejemplo, WooCommerce solo en la versión Pro.
@@ -199,19 +294,18 @@ La idea es que el plugin gratuito tenga funciones limitadas y que el uso complet
 - Cuándo hacerlo: antes, junto con o después del renombrado a Spiral-MCP-WordPress 2.0, que también es un cambio grande para los usuarios actuales.
 
 ## Fases
-1. **Prueba de concepto (solo local)**: una ruta de pasarela sin OAuth (token fijo) que reenvía al `wordpress-dev.test`. Se conecta Claude Code como servidor MCP HTTP para validar el proxy y las sesiones.
-2. **SPUpdater**: modelo `Site`, `max_sites` en el plan, portal Mis sitios y API de vinculación, con tests Pest.
-3. **Plugin**: `includes/service.php` y la pestaña de vinculación, con prueba de vinculación contra el SPUpdater local.
-4. **OAuth**: Passport, DCR, metadatos y consentimiento. Se prueba con Claude Code y, ya desplegado en un entorno de pruebas, con un conector personalizado de claude.ai.
-5. **Cobro**: plan por sitio en WooCommerce → webhook → suscripción → cupo de sitios. Suspensión al cancelar.
-6. **Beta cerrada**: revisión de seguridad, textos legales y documentación para el cliente.
-7. **Publicación en directorios** (ver la sección siguiente).
-8. **Valor añadido, en orden de menor a mayor riesgo**:
-   1. Análisis SEO: solo lectura, rastreo público.
-   2. Seguridad: primero la monitorización externa y después los datos del heartbeat.
-   3. Imágenes: escribe archivos. Primero las subidas nuevas y después la biblioteca existente.
+1. **Prueba de concepto local**: proxy con token fijo hacia `wordpress-dev.test`. Sin cambios.
+2. **Cuentas y sitios en SPUpdater**: `Account`, `AccountMember`, `Site`, cupo, migración que crea una cuenta individual por cada usuario existente, portal Mis sitios y API de vinculación.
+3. **Plugin**: `includes/service.php` y la pestaña de vinculación; anotar `X-Spiral-Actor` en el log.
+4. **OAuth**: Passport, registro dinámico, metadatos y consentimiento con los sitios del miembro.
+5. **Cobro**: planes con base + extras en WooCommerce con PagoPlux, webhook con cantidad, periodo de gracia, renovación manual si PagoPlux no renueva solo, factura electrónica y suspensión por exceso o impago. Antes de empezarla, las comprobaciones con PagoPlux.
+6. **Equipo**: invitaciones, roles, sitios por miembro, revocación de tokens, Actividad.
+7. **Marca blanca** (v1: correos y portal).
+8. **Beta cerrada**: revisión de seguridad, textos legales (términos, privacidad, DPA) y documentación.
+9. **Lanzamiento y directorios** de las IAs.
+10. **Valor añadido, de menor a mayor riesgo**: análisis SEO (solo lectura), seguridad (primero la externa, después el heartbeat) e imágenes (primero las subidas nuevas, después la biblioteca). Y el complemento Pro, si se aprueba.
 
-   Cada uno se puede lanzar por separado, y alguno podría salir antes que los directorios.
+Se puede lanzar para individuales al terminar la fase 5 y abrir el plan Agencia tras la 7.
 
 ## Publicación en los directorios de las IAs
 Cada directorio tiene su propio envío. El registro oficial de MCP no te pone en Claude ni en ChatGPT: son listados separados.
@@ -230,9 +324,15 @@ Cada directorio tiene su propio envío. El registro oficial de MCP no te pone en
 - **Textos públicos**: URL de la política de privacidad, términos, contacto de soporte, logo, descripción corta y larga, ejemplos de uso y la documentación del cliente.
 - **Mantenimiento**: cada cambio importante de herramientas puede requerir actualizar el listado o pasar otra revisión, sobre todo en ChatGPT.
 
-## Pendiente de decidir (no bloquea la fase 1)
-- El dominio de la pasarela (`mcp.rasenfx.com` u otro) y los precios por plan.
-- Si conviene hacer antes el renombrado a Spiral-MCP-WordPress (`docs/spiral-mcp-wordpress-2.0.md`) para lanzar el servicio ya con el nombre nuevo.
+## Pendiente de decidir (no bloquea las fases 1 a 4)
+- Precios del plan base y del sitio extra, y si hay pago anual.
+- Cifras finales de sitios incluidos y miembros por plan.
+- Las respuestas de PagoPlux (ver "Medios de pago"): de ellas depende si la renovación es automática o manual.
+- Si se ofrece pago anual y con qué descuento.
+- Cómo se emite la factura electrónica del SRI y el trato fiscal de las ventas al exterior.
+- Qué pasarela se añade primero para fuera de Ecuador.
+- Si hay prueba gratuita o un plan gratuito limitado.
+- Dominio de la pasarela y si se hace antes el renombrado a Spiral-MCP-WordPress 2.0.
 - El modelo gratuito y Pro (ver "Plugin gratuito y complemento Pro").
 
 ## Archivos clave
@@ -250,6 +350,11 @@ Cada directorio tiene su propio envío. El registro oficial de MCP no te pone en
 - Fase 3: vincular y desvincular en local revoca de verdad la Application Password. `smoke.sh` sigue pasando.
 - Fase 4: flujo OAuth completo desde Claude Code: registro dinámico, consentimiento, token y llamada.
 - Fase 5: cancelar la suscripción hace que la pasarela responda con el aviso de renovar.
+- **Cupo** (tests Pest): con 1 incluido + 2 extras se vinculan 3 sitios y el cuarto se rechaza; bajar a 1 extra suspende el último vinculado y no borra nada; elegir otro activo funciona.
+- **Miembros** (Pest): un `member` solo ve sus sitios en el consentimiento; al quitarle un sitio, su token deja de funcionar en la siguiente petición; una invitación caducada o reutilizada falla.
+- **Gracia**: una suscripción en espera mantiene los sitios activos hasta que vence el periodo de gracia y después los suspende; al llegar el pago se reactivan solos.
+- **Webhook**: un `subscription.updated` con cantidad 3 en la línea de sitio extra deja `extra_sites = 3`; cancelar suspende todos los sitios.
+- **Extremo a extremo en local**: dos usuarios de una cuenta de agencia conectan Claude Code a dos sitios distintos por la pasarela; `spiral_mcp_log` muestra el actor correcto y la pantalla Actividad, quién llamó a qué.
 - **Imágenes**: subir JPG y PNG grandes en `wordpress-dev.test` y comprobar el WebP, el ancho máximo, las miniaturas y que, con el servicio apagado, la subida sigue funcionando. En la versión masiva, que las páginas de YOOtheme y Elementor sigan mostrando las imágenes y que el snapshot lo deshaga.
 - **SEO**: auditar `wordpress-dev.test` (con el servicio local) y comprobar que los problemas detectados coinciden con los reales, por ejemplo una imagen sin `alt` preparada a propósito.
 - **Seguridad**: simular un plugin con una versión vulnerable conocida, un archivo del núcleo modificado y un administrador nuevo, y comprobar que llegan las alertas.
