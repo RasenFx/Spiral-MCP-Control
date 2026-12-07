@@ -8,15 +8,15 @@ Hoy cada WordPress es su propio servidor MCP. El cliente instala Spiral y MCP Ad
 La idea es ofrecer un **servicio de pago por suscripción**, para personas individuales y para agencias, con un plan base que incluye N sitios y un precio por cada sitio extra:
 1. El cliente se registra en el portal de RasenFx y paga.
 2. Instala Spiral en su WordPress y pulsa **Conectar con RasenFx**.
-3. En su IA (Claude, ChatGPT, Cursor…) añade una sola URL, `https://mcp.rasenfx.com/mcp`, o elige el conector en el directorio de su IA. Entra con su cuenta mediante OAuth y elige el sitio.
+3. En su IA (Claude, ChatGPT, Cursor…) añade una sola URL, `https://app.spiralengine.app/mcp`, o elige el conector en el directorio de su IA. Entra con su cuenta mediante OAuth y elige el sitio.
 
 El plugin sigue siendo gratuito (GPL) y se puede seguir usando con conexión directa. Lo que se cobra es la comodidad, la conexión desde cualquier IA y la gestión de varios sitios.
 
-Decisiones tomadas: pasarela alojada y ampliar SPUpdater (`plugins.rasenfx.com`). Desde el 2026-12-06: la cuenta (no el usuario) es la dueña de los sitios y de la suscripción, se cobra un plan base más sitios extra, las agencias tienen miembros de equipo y marca blanca, y el primer lanzamiento es solo la pasarela.
+Decisiones tomadas: pasarela alojada y ampliar SPUpdater (en producción en `app.spiralengine.app` desde el 2026-12-07; las actualizaciones de plugins siguen de momento en `plugins.rasenfx.com`). Desde el 2026-12-06: la cuenta (no el usuario) es la dueña de los sitios y de la suscripción, se cobra un plan base más sitios extra, las agencias tienen miembros de equipo y marca blanca, y el primer lanzamiento es solo la pasarela.
 
 ## Arquitectura
 ```
-IA del cliente ──(MCP Streamable HTTP + OAuth 2.1)──► Pasarela (SPUpdater, mcp.rasenfx.com)
+IA del cliente ──(MCP Streamable HTTP + OAuth 2.1)──► Pasarela (SPUpdater, app.spiralengine.app)
                                                          │ comprueba token, suscripción y cupo
                                                          ▼
                               WordPress del cliente: /wp-json/mcp/mcp-adapter-default-server
@@ -75,7 +75,7 @@ Las cifras son una propuesta de partida. Cuando lleguen los servicios de valor a
 - `Account.branding`: nombre comercial, logo, color, nombre del remitente y correo de respuesta.
 - **En la v1 se aplica a** los correos de invitación y avisos a los miembros, y a la cabecera del portal cuando un miembro entra en la cuenta de la agencia.
 - **Más adelante**, con los servicios de valor añadido: informes de SEO y seguridad en PDF y correos con la marca de la agencia.
-- **Límite que hay que decir al vender**: el conector en los directorios de Claude y ChatGPT se llama siempre igual (RasenFx o Spiral), y la URL es `mcp.rasenfx.com`. Un dominio propio por agencia no entra en este plan.
+- **Límite que hay que decir al vender**: el conector en los directorios de Claude y ChatGPT se llama siempre igual (RasenFx o Spiral), y la URL es `app.spiralengine.app`. Un dominio propio por agencia no entra en este plan.
 
 ### 6. Portal
 - **Mis sitios**: cupo usado ("4 de 10"), añadir (código de vinculación), suspender, desvincular, elegir activos si hay exceso.
@@ -155,7 +155,7 @@ Ya existen `User`, `Plan`, `Subscription`, `License`, `Activation`, el portal (F
 
 ### 3. Pasarela MCP (en el propio Laravel, primera versión)
 - **Ruta**: `POST /s/{site}` con transporte Streamable HTTP y respuestas JSON sin SSE. Funciona con PHP-FPM y no exige servidores persistentes.
-- **Una sola URL para todos** (`https://mcp.rasenfx.com/mcp`). Es obligatoria para aparecer en los directorios, porque un listado tiene una URL fija. El sitio se elige en la pantalla de consentimiento de OAuth y el token queda ligado a ese sitio, así que no hay llamadas al sitio equivocado. Para usar otro sitio, se añade el conector otra vez y se elige el otro. La ruta `/s/{site}` puede quedarse como atajo para conectores personalizados.
+- **Una sola URL para todos** (`https://app.spiralengine.app/mcp`). Es obligatoria para aparecer en los directorios, porque un listado tiene una URL fija. El sitio se elige en la pantalla de consentimiento de OAuth y el token queda ligado a ese sitio, así que no hay llamadas al sitio equivocado. Para usar otro sitio, se añade el conector otra vez y se elige el otro. La ruta `/s/{site}` puede quedarse como atajo para conectores personalizados.
 - **En cada petición**:
   1. Validar el token y que el sitio pertenezca al usuario.
   2. Comprobar que el sitio está `active` y que la suscripción está vigente.
@@ -314,7 +314,7 @@ Cada directorio tiene su propio envío. El registro oficial de MCP no te pone en
 |---|---|---|
 | **Claude (Connectors Directory)** | claude.ai/directory/manage, con un plan de pago de Claude | Servidor remoto con OAuth. Cada herramienta con `title` y `readOnlyHint` o `destructiveHint`. Probado antes como conector personalizado y con MCP Inspector. Cumplir la Software Directory Policy. Por defecto se lista como "Community". |
 | **ChatGPT** (las apps se publican ahora como *plugins*) | Portal de envío de plugins de OpenAI | URL de MCP real y en marcha para la revisión. Identidad de editor verificada. Metadatos del directorio y países. Una sola versión publicada y una en revisión a la vez. |
-| **Registro oficial de MCP** (registry.modelcontextprotocol.io) | CLI `mcp-publisher` con un `server.json` que declara `remotes` (streamable-http, `https://mcp.rasenfx.com/mcp`) | Namespace `com.rasenfx/…` verificado con un registro TXT de DNS en rasenfx.com. Alimenta a clientes como VS Code o GitHub, no a Claude. |
+| **Registro oficial de MCP** (registry.modelcontextprotocol.io) | CLI `mcp-publisher` con un `server.json` que declara `remotes` (streamable-http, `https://app.spiralengine.app/mcp`) | Namespace `app.spiralengine/…` verificado con un registro TXT de DNS en spiralengine.app. Alimenta a clientes como VS Code o GitHub, no a Claude. |
 | Directorios comunitarios (Smithery, Glama, PulseMCP, mcp.so, Cursor…) | Formulario o PR de cada uno | Opcionales, para dar visibilidad. Revisar sus condiciones en el momento. |
 
 **Preparación común:**
@@ -332,8 +332,17 @@ Cada directorio tiene su propio envío. El registro oficial de MCP no te pone en
 - Cómo se emite la factura electrónica del SRI y el trato fiscal de las ventas al exterior.
 - Qué pasarela se añade primero para fuera de Ecuador.
 - Si hay prueba gratuita o un plan gratuito limitado.
-- Dominio de la pasarela y si se hace antes el renombrado a Spiral-MCP-WordPress 2.0.
+- Si se hace antes el renombrado a Spiral-MCP-WordPress 2.0. (El dominio de la pasarela quedó decidido el 2026-12-07: `https://app.spiralengine.app/mcp`, sin subdominio `mcp.`. Esa URL queda fija en cuanto alguien conecta su IA o se publica en un directorio.)
+- Cuándo se mudan las actualizaciones (ver "Mudanza de las actualizaciones").
 - El modelo gratuito y Pro (ver "Plugin gratuito y complemento Pro").
+- Si más adelante la pasarela `/mcp` se saca a un servicio en Laravel Rust. Alternativa aparcada, ver [alternativa-rust-a-futuro.md](alternativa-rust-a-futuro.md).
+
+## Mudanza de las actualizaciones a app.spiralengine.app (pendiente)
+El objetivo es que todo viva en `app.spiralengine.app`. Hoy el servicio ya está ahí, pero los plugins siguen buscando sus actualizaciones en `https://plugins.rasenfx.com` (`SPIRAL_MCP_UPDATE_SERVER` en `includes/updates.php`).
+
+- Los sitios ya instalados solo conocen el dominio viejo. Tiene que seguir respondiendo hasta que todos tengan una versión que apunte al nuevo.
+- Orden: publicar en el dominio viejo una versión cuyo servidor de actualizaciones sea el nuevo, y mantener después el viejo como alias o redirección del mismo SPUpdater.
+- Afecta también a nktools y a cualquier otro producto que use la librería cliente, además del enlace público del skill y la documentación del repositorio raíz.
 
 ## Archivos clave
 - Spiral: `includes/setup.php` (comprobaciones y patrón de pantalla), `includes/admin.php` (pestañas), `includes/permissions.php` (rol del agente) y `includes/updates.php` (llamadas a SPUpdater).

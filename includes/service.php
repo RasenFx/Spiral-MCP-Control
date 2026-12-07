@@ -12,6 +12,13 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Servidor del servicio (portal y pasarela MCP). Va aparte del servidor de
+ * actualizaciones (SPIRAL_MCP_UPDATE_SERVER): cada uno puede cambiar de dominio
+ * por su cuenta.
+ */
+const SPIRAL_MCP_SERVICE_SERVER = 'https://app.spiralengine.app';
+
 /** Usuario con el que la pasarela entra en el sitio. */
 const SPIRAL_MCP_SERVICE_USER = 'spiral-servicio';
 
@@ -27,7 +34,7 @@ const SPIRAL_MCP_SERVICE_ACTOR_HEADER = 'HTTP_X_SPIRAL_ACTOR';
 
 /** URL base del servicio. La constante y el filtro existen para probar contra un SPUpdater local. */
 function spiral_mcp_service_url() {
-	$url = defined( 'SPIRAL_MCP_SERVICE_URL' ) ? SPIRAL_MCP_SERVICE_URL : ( defined( 'SPIRAL_MCP_UPDATE_SERVER' ) ? SPIRAL_MCP_UPDATE_SERVER : 'https://plugins.rasenfx.com' );
+	$url = defined( 'SPIRAL_MCP_SERVICE_URL' ) ? SPIRAL_MCP_SERVICE_URL : SPIRAL_MCP_SERVICE_SERVER;
 	return untrailingslashit( (string) apply_filters( 'spiral_mcp_service_url', $url ) );
 }
 
