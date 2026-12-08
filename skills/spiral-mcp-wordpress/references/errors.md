@@ -2,6 +2,8 @@
 
 | Síntoma o código | Causa | Qué hacer |
 |---|---|---|
+| «Indica sobre qué sitio actuar con el parámetro "site"» o «No tienes acceso a ningún sitio llamado…» | La conexión cubre varios sitios y la llamada no dice cuál, o nombra uno que no está en la conexión. No se ha ejecutado nada | `spiral-list-sites` y repite la llamada con el `site` correcto, junto a `ability_name` (no dentro de `parameters`). Si el sitio que quiere el usuario no aparece, tiene que volver a autorizar la aplicación y marcarlo, o pedir acceso a quien gestiona la cuenta. |
+| «Este sitio está suspendido…» (403) | El sitio está suspendido en la cuenta del servicio | No se arregla desde aquí: el usuario lo reactiva en «Mis sitios» del portal o revisa su suscripción. Los demás sitios de la conexión siguen funcionando. |
 | `spiral_mcp_invalid_layout` | Tipo inexistente o anidado imposible (un headline dentro de una section, una row en la raíz, un item fuera de su padre) | Revisa la ruta con `get-layout-outline` y los tipos con `list-elements`. Los elementos van dentro de columnas. |
 | `spiral_mcp_test_failed` | El layout cambió desde que lo leíste | Vuelve a leer el nodo (`get-layout-node`) y repite el patch con el valor actual. |
 | `spiral_mcp_path_not_found` | Ruta mal escrita, o los índices cambiaron por un `add`, `remove` o `move` anterior en la misma petición | Las operaciones se aplican en orden: calcula cada ruta sobre el resultado de las anteriores. Para añadir al final usa `-`. |

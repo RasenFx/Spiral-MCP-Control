@@ -9,6 +9,20 @@ Las herramientas `spiral-mcp/*` controlan un sitio WordPress sin entrar en wp-ad
 
 Si necesitas los parámetros de una herramienta concreta, consulta `references/abilities.md`. Para tareas habituales (página nueva, sección, imagen, menú, header, footer, plantilla, marca, programar, traducir), mira `references/recipes.md`. Si una llamada falla, `references/errors.md` explica los errores frecuentes.
 
+## Varios sitios en una conexión (parámetro `site`)
+
+Cuando la conexión llega por el servicio alojado (`https://app.spiralengine.app/mcp`), un mismo conector puede dar acceso a varios sitios de WordPress. Lo notas porque en tu lista aparece la herramienta `spiral-list-sites` y las tres herramientas de MCP Adapter (`mcp-adapter-discover-abilities`, `mcp-adapter-get-ability-info`, `mcp-adapter-execute-ability`) tienen un parámetro `site`. Si no ves `spiral-list-sites`, la conexión es directa a un solo sitio y esta sección no aplica.
+
+- **Elige el sitio antes de nada.** `spiral-list-sites` devuelve cada sitio con su identificador (`site`: la dirección sin `https://`, p. ej. `vestimed.com` o `ejemplo.com/blog`), su nombre, la cuenta y el estado. Si el usuario no dijo en cuál trabajar y hay más de uno, pregúntaselo: no lo adivines.
+- **`site` va en cada llamada**, al lado de `ability_name` y `parameters`, no dentro de `parameters`:
+  ```json
+  {"site": "vestimed.com", "ability_name": "spiral-mcp/list-content", "parameters": {"post_type": "page"}}
+  ```
+  Con un solo sitio en la conexión se puede omitir. No hay «sitio activo»: una llamada sin `site`, habiendo varios, no se ejecuta en ninguno y responde con la lista de sitios válidos.
+- **Cada sitio es un mundo.** Las abilities disponibles dependen del tema y los plugins de cada sitio: descúbrelas en cada uno (`mcp-adapter-discover-abilities` con su `site`) y repite ahí lo de «saber dónde estás». Los IDs de páginas, medios, menús, revisiones y snapshots solo valen en el sitio del que salieron: no los reutilices en otro.
+- **No mezcles sitios en una tarea sin decirlo.** Si copias contenido de un sitio a otro, lee en uno y escribe en el otro indicando `site` en cada paso, y cuenta al usuario qué hiciste en cada sitio y cómo deshacerlo en cada uno.
+- Un sitio con `"status": "suspended"` aparece en la lista pero no admite llamadas: díselo al usuario (se reactiva en «Mis sitios» del portal).
+
 ## Principios
 
 1. **Lee antes de escribir.** Cada escritura tiene su lectura: `get-layout-outline` antes de `patch-layout`, `get-theme-config` antes de `update-theme-config`, `get-menu` antes de tocar un menú. Así sabes qué hay y no pisas lo que no ves.
