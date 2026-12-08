@@ -342,7 +342,9 @@ El objetivo es que todo viva en `app.spiralengine.app`. Hoy el servicio ya está
 
 - Los sitios ya instalados solo conocen el dominio viejo. Tiene que seguir respondiendo hasta que todos tengan una versión que apunte al nuevo.
 - Orden: publicar en el dominio viejo una versión cuyo servidor de actualizaciones sea el nuevo, y mantener después el viejo como alias o redirección del mismo SPUpdater.
-- Afecta también a nktools y a cualquier otro producto que use la librería cliente, además del enlace público del skill y la documentación del repositorio raíz.
+- `app.spiralengine.app` es una instalación nueva con base de datos propia (2026-12-07): no tiene el producto `spiral-mcp-control` ni sus releases. Antes de mudar hay que crear allí el producto y subir la release. El plugin es gratuito, así que no hay licencias que migrar; el registro de dominios activos empieza de cero.
+- Hasta entonces, las versiones nuevas se siguen publicando en `plugins.rasenfx.com`.
+- nktools no entra: tiene su propia instancia en `plugins.nkcore.com`. Sí hay que cambiar el enlace público del skill y la documentación del repositorio raíz.
 
 ## Archivos clave
 - Spiral: `includes/setup.php` (comprobaciones y patrón de pantalla), `includes/admin.php` (pestañas), `includes/permissions.php` (rol del agente) y `includes/updates.php` (llamadas a SPUpdater).
