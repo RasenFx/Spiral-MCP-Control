@@ -20,7 +20,7 @@ Cada cambio queda en un registro de auditoría y, salvo en los posts (que tienen
 4. Crea un usuario con ese rol, genera una *Application Password* para él y conecta tu cliente MCP al MCP Adapter con esas credenciales.
 5. Para el agente, instala el skill de Claude `skills/spiral-mcp-wordpress/` (método de trabajo, recetas y errores frecuentes).
 
-Las versiones nuevas llegan por el actualizador de WordPress (*Escritorio → Actualizaciones*), servidas por SPUpdater desde `https://plugins.rasenfx.com`. No hace falta clave de licencia.
+Las versiones nuevas llegan por el actualizador de WordPress (*Escritorio → Actualizaciones*), servidas por SPUpdater desde `https://app.spiralengine.app` (hasta la 1.41.0, desde `https://plugins.rasenfx.com`). No hace falta clave de licencia.
 
 ## Qué puede hacer el agente
 
@@ -107,7 +107,7 @@ Para añadir otra herramienta sin tocar el plugin, registra un adaptador con el 
 
 - Plan de trabajo e historial de decisiones: [`docs/ROADMAP.md`](docs/ROADMAP.md). Convenciones y lo aprendido de YOOtheme: [`CLAUDE.md`](CLAUDE.md). Cambios por versión: [`CHANGELOG.md`](CHANGELOG.md).
 - Sin dependencias externas: el plugin se instala subiendo un ZIP. La librería cliente de SPUpdater va copiada en `includes/spupdater/` con el namespace `SpiralMcp\SPUpdater\WpClient`.
-- Publicar una versión: genera el ZIP (abajo) y súbelo en `https://plugins.rasenfx.com/admin` → **Releases → New** (producto `spiral-mcp-control`), con el mismo número que `SPIRAL_MCP_VERSION`.
+- Publicar una versión: genera el ZIP (abajo) y súbelo en `https://app.spiralengine.app/admin` → **Releases → New** (producto `spiral-mcp-control`), con el mismo número que `SPIRAL_MCP_VERSION`.
 - Prueba de humo contra un WordPress **local** (nunca en producción), con un usuario del rol del agente:
 
   ```bash

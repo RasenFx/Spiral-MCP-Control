@@ -12,7 +12,7 @@ La idea es ofrecer un **servicio de pago por suscripción**, para personas indiv
 
 El plugin sigue siendo gratuito (GPL) y se puede seguir usando con conexión directa. Lo que se cobra es la comodidad, la conexión desde cualquier IA y la gestión de varios sitios.
 
-Decisiones tomadas: pasarela alojada y ampliar SPUpdater (en producción en `app.spiralengine.app` desde el 2026-12-07; las actualizaciones de plugins siguen de momento en `plugins.rasenfx.com`). Desde el 2026-12-06: la cuenta (no el usuario) es la dueña de los sitios y de la suscripción, se cobra un plan base más sitios extra, las agencias tienen miembros de equipo y marca blanca, y el primer lanzamiento es solo la pasarela.
+Decisiones tomadas: pasarela alojada y ampliar SPUpdater (en producción en `app.spiralengine.app` desde el 2026-12-07; desde la 1.42.0 el plugin busca ahí también sus actualizaciones). Desde el 2026-12-06: la cuenta (no el usuario) es la dueña de los sitios y de la suscripción, se cobra un plan base más sitios extra, las agencias tienen miembros de equipo y marca blanca, y el primer lanzamiento es solo la pasarela.
 
 ## Arquitectura
 ```
@@ -337,13 +337,12 @@ Cada directorio tiene su propio envío. El registro oficial de MCP no te pone en
 - El modelo gratuito y Pro (ver "Plugin gratuito y complemento Pro").
 - Si más adelante la pasarela `/mcp` se saca a un servicio en Laravel Rust. Alternativa aparcada, ver [alternativa-rust-a-futuro.md](alternativa-rust-a-futuro.md).
 
-## Mudanza de las actualizaciones a app.spiralengine.app (pendiente)
-El objetivo es que todo viva en `app.spiralengine.app`. Hoy el servicio ya está ahí, pero los plugins siguen buscando sus actualizaciones en `https://plugins.rasenfx.com` (`SPIRAL_MCP_UPDATE_SERVER` en `includes/updates.php`).
+## Mudanza de las actualizaciones a app.spiralengine.app (en curso)
+El objetivo es que todo viva en `app.spiralengine.app`. Desde la 1.42.0 (2026-12-08) el plugin busca sus actualizaciones ahí (`SPIRAL_MCP_UPDATE_SERVER` en `includes/updates.php`); hasta la 1.41.0 las buscaba en `https://plugins.rasenfx.com`.
 
 - Los sitios ya instalados solo conocen el dominio viejo. Tiene que seguir respondiendo hasta que todos tengan una versión que apunte al nuevo.
-- Orden: publicar en el dominio viejo una versión cuyo servidor de actualizaciones sea el nuevo, y mantener después el viejo como alias o redirección del mismo SPUpdater.
-- `app.spiralengine.app` es una instalación nueva con base de datos propia (2026-12-07): no tiene el producto `spiral-mcp-control` ni sus releases. Antes de mudar hay que crear allí el producto y subir la release. El plugin es gratuito, así que no hay licencias que migrar; el registro de dominios activos empieza de cero.
-- Hasta entonces, las versiones nuevas se siguen publicando en `plugins.rasenfx.com`.
+- Orden: crear el producto en el dominio nuevo, publicar la 1.42.0 en los dos servidores y, a partir de la siguiente, solo en el nuevo. El viejo se mantiene con la 1.42.0 como última release hasta que no queden sitios con una versión anterior.
+- `app.spiralengine.app` es una instalación nueva con base de datos propia (2026-12-07): no tiene el producto `spiral-mcp-control` ni sus releases. Falta crear allí el producto (slug `spiral-mcp-control`, gratuito) y subir la release 1.42.0: hasta entonces, un sitio con la 1.42.0 no encuentra actualizaciones. El plugin es gratuito, así que no hay licencias que migrar; el registro de dominios activos empieza de cero.
 - nktools no entra: tiene su propia instancia en `plugins.nkcore.com`. Sí hay que cambiar el enlace público del skill y la documentación del repositorio raíz.
 
 ## Archivos clave

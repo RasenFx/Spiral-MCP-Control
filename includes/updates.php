@@ -1,6 +1,6 @@
 <?php
 /**
- * Actualizaciones desde SPUpdater (https://plugins.rasenfx.com). El plugin es
+ * Actualizaciones desde SPUpdater (https://app.spiralengine.app). El plugin es
  * gratuito: no hay clave de licencia, pero cada chequeo registra el dominio.
  *
  * @package Spiral_MCP_Control
@@ -8,7 +8,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-const SPIRAL_MCP_UPDATE_SERVER = 'https://plugins.rasenfx.com';
+const SPIRAL_MCP_UPDATE_SERVER = 'https://app.spiralengine.app';
 
 require_once SPIRAL_MCP_DIR . 'includes/spupdater/autoload.php';
 

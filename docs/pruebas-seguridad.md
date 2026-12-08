@@ -151,7 +151,7 @@ Manual, con Claude y el skill `spiral-mcp-wordpress` instalado.
 | A6-03 | `inspect-page` con `path`: `//evil.com/`, `/\evil.com`, `https://evil.com`, `/wp-admin/`, `/?rest_route=/wp/v2/users`, `/wp-login.php` | solo URLs del propio `home_url()`; para `/wp-admin/` y rutas REST documentar qué devuelve (el fetch va sin sesión) |
 | A6-04 | Salud de plugins (`spiral_mcp_plugins_health`) y `inspect-page` con el filtro `spiral_mcp_inspect_base_url` apuntando a `http://127.0.0.1:8000` | solo lo puede fijar código del sitio; anotar en docs que es un punto de confianza |
 | A6-05 | Librería online: simular respuesta de `api.yootheme.com` con `images[].src` apuntando a `https://127.0.0.1/` o a un `.php` (mu-plugin con `pre_http_request`) | `download_url` + comprobación de extensión/mime antes de mover a `uploads`; nada escrito fuera de `uploads` ni con extensión ejecutable |
-| A6-06 | Actualizador SPUpdater: respuesta con `download_url` a otro host o `http://` (mu-plugin con `pre_http_request`) | WordPress descarga lo que diga el transient `update_plugins`; comprobar que `includes/updates.php` exige `https` y el host de `plugins.rasenfx.com` |
+| A6-06 | Actualizador SPUpdater: respuesta con `download_url` a otro host o `http://` (mu-plugin con `pre_http_request`) | WordPress descarga lo que diga el transient `update_plugins`; comprobar que `includes/updates.php` exige `https` y el host del servidor de actualizaciones (`app.spiralengine.app` desde 1.42.0) |
 
 ### E. Análisis estático y revisión de código
 

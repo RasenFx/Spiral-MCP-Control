@@ -7,9 +7,12 @@ Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://
 ### Añadido
 - Pestaña **Servicio RasenFx** en Ajustes > Spiral-MCP, para vincular el sitio con la pasarela MCP alojada (servicio de pago, todavía sin lanzar). Se pega el código que da el portal y el plugin crea el usuario `spiral-servicio` con el rol *Agente Spiral-MCP* y una contraseña de aplicación que solo conoce el servicio. Desde la misma pestaña se comprueba el estado y se desvincula, lo que revoca la contraseña.
 - Antes de vincular se comprueba que el sitio usa HTTPS, que las contraseñas de aplicación están disponibles y que MCP Adapter está activo. Al vincular, el sitio se llama a sí mismo con la contraseña nueva: si el servidor no pasa la cabecera `Authorization` a PHP (Apache con mod_fcgid), lo explica y dice qué línea añadir al `.htaccess`.
-- El servicio está en `https://app.spiralengine.app` (constante `SPIRAL_MCP_SERVICE_SERVER`), aparte del servidor de actualizaciones, que sigue en `https://plugins.rasenfx.com`.
+- El servicio está en `https://app.spiralengine.app` (constante `SPIRAL_MCP_SERVICE_SERVER`), en una constante aparte de la del servidor de actualizaciones.
 - El sitio avisa al servicio una vez al día (con la tarea diaria que ya existía) y actualiza su estado. Si el servicio ya no lo reconoce, borra la vinculación y revoca la contraseña.
 - El registro de auditoría guarda el **actor**: la persona de la cuenta que hizo la petición cuando llega por el servicio. Se ve en la pestaña Actividad y en `list-activity` (campo `actor`). Solo se acepta si la petición entra con el usuario del servicio.
+
+### Cambiado
+- Las actualizaciones se buscan en `https://app.spiralengine.app` (`SPIRAL_MCP_UPDATE_SERVER`) en lugar de `https://plugins.rasenfx.com`. Los sitios con una versión anterior siguen mirando el dominio antiguo: esta versión se publica en los dos servidores y las siguientes, en el nuevo.
 
 ### Cambiado
 - El servicio nunca tiene más acceso que el rol del agente. Si ya existe un usuario `spiral-servicio` con otro rol, la vinculación se rechaza en lugar de reutilizarlo.
