@@ -13,8 +13,6 @@ Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://
 
 ### Cambiado
 - Las actualizaciones se buscan en `https://app.spiralengine.app` (`SPIRAL_MCP_UPDATE_SERVER`) en lugar de `https://plugins.rasenfx.com`. Los sitios con una versión anterior siguen mirando el dominio antiguo: esta versión se publica en los dos servidores y las siguientes, en el nuevo.
-
-### Cambiado
 - El servicio nunca tiene más acceso que el rol del agente. Si ya existe un usuario `spiral-servicio` con otro rol, la vinculación se rechaza en lugar de reutilizarlo.
 - La tabla `spiral_mcp_log` gana la columna `actor` (se añade sola al actualizar).
 - Al desinstalar se revoca la contraseña del servicio y se borra la opción `spiral_mcp_service`.
