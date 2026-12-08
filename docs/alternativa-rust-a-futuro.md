@@ -12,13 +12,15 @@ Motivo: en PHP cada llamada a `/mcp` ocupa un proceso entero mientras espera al 
 ### La pasarela actual es pequeña y está bien aislada
 `app/Http/Controllers/Gateway/McpGatewayController.php` más `app/Gateway/{McpProxy,EndpointPolicy,Upstream}.php`. Por petición:
 1. Valida el JWT (RS256, `storage/oauth-public.key`, `exp`/`nbf`) y que `oauth_access_tokens` tenga `id = jti` sin revocar; cliente sin revocar en `oauth_clients`.
-2. Exige el scope `mcp` y exactamente un `site:<uuid>`.
+2. Exige el scope `mcp` y al menos un `site:<uuid>` o `sites:all` (desde el 2026-12-08 el token es multi-sitio; ver la nota al final de esta lista).
 3. Busca el sitio y comprueba el acceso del usuario (`account_members`, `account_member_site`).
 4. Exige `sites.status = 'active'`.
 5. Límite por sitio (120/min) y por cuenta (600/min).
 6. Vuelve a comprobar que la URL es pública (`EndpointPolicy`, caché de 5 min).
 7. Reenvía con Basic auth (usuario + contraseña de aplicación), `X-Spiral-Actor` y tres cabeceras; sin redirecciones; 10 s de conexión, 120 s en total.
 8. Anota la fila en `gateway_requests`.
+
+Nota (2026-12-08): la pasarela dejó de ser un proxy puro. Ahora responde ella misma a `initialize`, reescribe `tools/list` (añade el argumento `site` y la herramienta `spiral-list-sites`), elige el sitio de cada `tools/call` por ese argumento y mantiene una sesión MCP por sitio en la caché (`app/Gateway/{McpRouter,UpstreamSessions,SiteResolver}.php`). Los pasos 3 a 7 se aplican al sitio de cada llamada. Un servicio en Rust tendría que reproducir también eso; detalle en la sección 12 de `spupdater/ARCHITECTURE.md`.
 
 No consulta suscripciones ni planes: el cobro solo llega a través de `sites.status`. Hoy no hay streaming ni SSE (GET responde 405).
 

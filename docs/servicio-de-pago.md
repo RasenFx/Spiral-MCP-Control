@@ -8,7 +8,7 @@ Hoy cada WordPress es su propio servidor MCP. El cliente instala Spiral y MCP Ad
 La idea es ofrecer un **servicio de pago por suscripción**, para personas individuales y para agencias, con un plan base que incluye N sitios y un precio por cada sitio extra:
 1. El cliente se registra en el portal de RasenFx y paga.
 2. Instala Spiral en su WordPress y pulsa **Conectar con RasenFx**.
-3. En su IA (Claude, ChatGPT, Cursor…) añade una sola URL, `https://app.spiralengine.app/mcp`, o elige el conector en el directorio de su IA. Entra con su cuenta mediante OAuth y elige el sitio.
+3. En su IA (Claude, ChatGPT, Cursor…) añade una sola URL, `https://app.spiralengine.app/mcp`, o elige el conector en el directorio de su IA. Entra con su cuenta mediante OAuth y elige los sitios (uno, varios o todos).
 
 El plugin sigue siendo gratuito (GPL) y se puede seguir usando con conexión directa. Lo que se cobra es la comodidad, la conexión desde cualquier IA y la gestión de varios sitios.
 
@@ -65,9 +65,9 @@ Permisos por rol:
 Las cifras son una propuesta de partida. Cuando lleguen los servicios de valor añadido se reparten con `features`, sin cambiar la estructura.
 
 ### 4. OAuth y pasarela con miembros
-- El token OAuth se emite para **usuario + sitio**, como estaba previsto. La pantalla de consentimiento lista solo los sitios activos que ese miembro puede usar, de todas las cuentas a las que pertenece.
+- El token OAuth se emite para **usuario + sitios elegidos** (uno, varios o «todos mis sitios»; cambiado el 2026-12-08, antes era un sitio por token). La pantalla de consentimiento lista solo los sitios activos que ese miembro puede usar, de todas las cuentas a las que pertenece.
 - La pasarela comprueba en cada petición, además de lo ya previsto, que el usuario **sigue siendo miembro** y conserva acceso a ese sitio.
-- Quitar a un miembro o retirarle un sitio **revoca sus tokens** de inmediato.
+- Quitar a un miembro o retirarle un sitio **revoca sus tokens** que nombran ese sitio de inmediato. Un token de «todos mis sitios» no se revoca: deja de alcanzar ese sitio en la siguiente petición.
 - El registro de metadatos de la pasarela guarda `user_id`, para que la agencia vea quién usó qué sitio (pantalla "Actividad" del portal). En el WordPress todas las llamadas siguen saliendo como `spiral-servicio`; la pasarela añade una cabecera `X-Spiral-Actor` con el nombre del miembro y el plugin la anota en `spiral_mcp_log`.
 - Límite de peticiones por sitio y, además, por cuenta.
 
@@ -151,17 +151,17 @@ Ya existen `User`, `Plan`, `Subscription`, `License`, `Activation`, el portal (F
   - `/.well-known/oauth-authorization-server` (RFC 8414).
   - `/.well-known/oauth-protected-resource` (RFC 9728).
   - `WWW-Authenticate` en los 401 de la pasarela.
-- **Pantalla de consentimiento** en el portal: "Claude quiere acceder a:", con la lista de los sitios activos del usuario para elegir uno. El token se emite ligado a ese sitio.
+- **Pantalla de consentimiento** en el portal: "Claude quiere acceder a:", con la lista de los sitios activos del usuario para marcar uno o varios, o «todos mis sitios» (incluye los futuros). El token lleva los sitios marcados.
 
 ### 3. Pasarela MCP (en el propio Laravel, primera versión)
 - **Ruta**: `POST /s/{site}` con transporte Streamable HTTP y respuestas JSON sin SSE. Funciona con PHP-FPM y no exige servidores persistentes.
-- **Una sola URL para todos** (`https://app.spiralengine.app/mcp`). Es obligatoria para aparecer en los directorios, porque un listado tiene una URL fija. El sitio se elige en la pantalla de consentimiento de OAuth y el token queda ligado a ese sitio, así que no hay llamadas al sitio equivocado. Para usar otro sitio, se añade el conector otra vez y se elige el otro. La ruta `/s/{site}` puede quedarse como atajo para conectores personalizados.
+- **Una sola URL para todos** (`https://app.spiralengine.app/mcp`). Es obligatoria para aparecer en los directorios, porque un listado tiene una URL fija. Los sitios se eligen en la pantalla de consentimiento de OAuth y un solo conector los cubre todos (decidido el 2026-12-08; antes el token quedaba ligado a un sitio y había que añadir el conector una vez por sitio). Cada herramienta lleva un parámetro `site` y la pasarela ofrece `spiral-list-sites`; no hay «sitio activo» que recordar, así que no hay llamadas al sitio equivocado. Con un solo sitio, `site` es opcional. La ruta `/s/{site}` no se ha hecho.
 - **En cada petición**:
   1. Validar el token y que el sitio pertenezca al usuario.
   2. Comprobar que el sitio está `active` y que la suscripción está vigente.
   3. Aplicar un límite de peticiones por sitio.
   4. Reenviar la petición con `Authorization: Basic` (usuario agente y Application Password).
-  5. Mapear `Mcp-Session-Id`: la sesión del cliente con la sesión del sitio, guardada en Redis.
+  5. Sesiones: la pasarela no da sesión al cliente y mantiene una sesión MCP por sitio, compartida y guardada en la caché (sin Redis).
 - **Errores claros para la IA**:
   - Suscripción vencida: "renueva en el portal".
   - Sitio caído o 401: "vuelve a vincular desde Ajustes > Spiral-MCP".
@@ -361,10 +361,10 @@ El objetivo es que todo viva en `app.spiralengine.app`. Desde la 1.42.0 (2026-12
 - Fase 4: flujo OAuth completo desde Claude Code: registro dinámico, consentimiento, token y llamada.
 - Fase 5: cancelar la suscripción hace que la pasarela responda con el aviso de renovar.
 - **Cupo** (tests Pest): con 1 incluido + 2 extras se vinculan 3 sitios y el cuarto se rechaza; bajar a 1 extra suspende el último vinculado y no borra nada; elegir otro activo funciona.
-- **Miembros** (Pest): un `member` solo ve sus sitios en el consentimiento; al quitarle un sitio, su token deja de funcionar en la siguiente petición; una invitación caducada o reutilizada falla.
+- **Miembros** (Pest): un `member` solo ve sus sitios en el consentimiento; al quitarle un sitio, su token deja de alcanzarlo en la siguiente petición; una invitación caducada o reutilizada falla.
 - **Gracia**: una suscripción en espera mantiene los sitios activos hasta que vence el periodo de gracia y después los suspende; al llegar el pago se reactivan solos.
 - **Webhook**: un `subscription.updated` con cantidad 3 en la línea de sitio extra deja `extra_sites = 3`; cancelar suspende todos los sitios.
-- **Extremo a extremo en local**: dos usuarios de una cuenta de agencia conectan Claude Code a dos sitios distintos por la pasarela; `spiral_mcp_log` muestra el actor correcto y la pantalla Actividad, quién llamó a qué.
+- **Extremo a extremo en local**: dos usuarios de una cuenta de agencia conectan Claude Code por la pasarela y cada uno maneja sus sitios desde un solo conector; `spiral_mcp_log` muestra el actor correcto y la pantalla Actividad, quién llamó a qué.
 - **Imágenes**: subir JPG y PNG grandes en `wordpress-dev.test` y comprobar el WebP, el ancho máximo, las miniaturas y que, con el servicio apagado, la subida sigue funcionando. En la versión masiva, que las páginas de YOOtheme y Elementor sigan mostrando las imágenes y que el snapshot lo deshaga.
 - **SEO**: auditar `wordpress-dev.test` (con el servicio local) y comprobar que los problemas detectados coinciden con los reales, por ejemplo una imagen sin `alt` preparada a propósito.
 - **Seguridad**: simular un plugin con una versión vulnerable conocida, un archivo del núcleo modificado y un administrador nuevo, y comprobar que llegan las alertas.
