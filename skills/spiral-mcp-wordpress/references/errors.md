@@ -9,7 +9,9 @@
 | `spiral_mcp_path_not_found` | Ruta mal escrita, o los índices cambiaron por un `add`, `remove` o `move` anterior en la misma petición | Las operaciones se aplican en orden: calcula cada ruta sobre el resultado de las anteriores. Para añadir al final usa `-`. |
 | Prop desconocido en `warnings` | Nombre de prop incorrecto para ese tipo | `get-element-schema`. Los anchos de columna van en cada columna (son `child_props` de la fila). |
 | Valor "no está entre sus opciones" en `warnings` | Valor no válido para un select | Usa uno de los `options` de `get-element-schema`. |
-| El cambio de estilo no se ve | Falta recompilar el CSS | `get-style-status` → abre `recompile_url` en un navegador con sesión. |
+| El cambio de estilo no se ve | Falta recompilar el CSS | `get-style-status` → `create-recompile-url` y abre su `url` en un navegador (no pide sesión). Si hay `last_error`, corrige esos valores LESS. |
+| `spiral_mcp_recompile_token` (403) al abrir el enlace | El enlace caducó o ya guardó el CSS | Pide otro con `create-recompile-url`. |
+| Una URL que debería existir da 404 | Reglas de reescritura sin regenerar | `update-permalinks {}`; si sigue, lee `warnings` de `get-permalinks` (nginx o `.htaccess` sin permisos). |
 | El cambio en un nodo con fuente dinámica no se ve | La fuente (`source`) sobrescribe el prop | Cambia el dato en su origen (título del post, menú…) o la propia `source`. |
 | Una página no usa la plantilla | La página tiene layout propio, o hay otra plantilla antes que también encaja | Las plantillas solo se aplican sin layout propio y por orden de prioridad (`list-templates`). |
 | `spiral_mcp_bad_url` al subir una imagen | URL no https, privada o local | Usa una URL https pública, o `data_base64` + `filename`. |

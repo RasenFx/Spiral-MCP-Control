@@ -210,7 +210,7 @@ La librería de YOOtheme tiene cientos de diseños hechos por su equipo (página
 
 1. `list-style-variables {"component": "global"}`. Los colores están en los grupos `colors` y `backgrounds`; el color principal de la marca es `@global-primary-background`, del que salen botones, secciones y fondos "primary". Ojo: los grupos `primary` y `secondary` son las **fuentes** primaria y secundaria, no colores. Los valores por defecto son expresiones LESS (`darken(@global-primary-background, 5%)`): cambiar la variable base arrastra a las derivadas.
 2. `update-theme-style {"less": {"@global-primary-background": "#e63946", "@global-secondary-background": "#1d3557", "@global-font-family": "'Roboto'"}}`. Las fuentes de Google van entre comillas simples y YOOtheme las descarga sola; `null` devuelve una variable a su valor por defecto.
-3. Recompila: abre `recompile_url` en un navegador con sesión y espera. Después `get-style-status` → `needs_recompile: false`.
+3. Recompila: `create-recompile-url` → abre su `url` en un navegador (no pide sesión; sin navegador, pásasela al usuario) y espera a «Estilo recompilado». Después `get-style-status` → `needs_recompile: false`; si trae `last_error`, corrige esos valores y repite.
 4. Comprueba la portada (captura o `inspect-page {"path": "/"}`).
 5. Para un retoque inmediato sin recompilar: `update-custom-css {"css": "...", "mode": "append"}`.
 
@@ -238,11 +238,19 @@ Solo con Yoast SEO activo (si no, `get-seo-settings` no existe). Afecta a todo e
 
 Ojo: `social-title-*`, `social-description-*` y `social-image-*` por tipo de contenido o taxonomía solo funcionan con Yoast Premium. `stripcategorybase`, `enable_xml_sitemap`, `deny_*` y los `noindex-*` cambian URLs, el mapa del sitio, `robots.txt` o la indexación de secciones enteras: hazlo solo si el usuario lo pide.
 
+## Una URL da 404 o hay que cambiar los enlaces permanentes
+
+1. `get-permalinks`: la estructura actual (`structure`), el servidor y si WordPress puede escribir el `.htaccess`.
+2. Una URL que debería existir da 404 (un tipo de contenido recién registrado, un plugin que añade rutas): `update-permalinks {}` regenera las reglas sin cambiar nada. Es lo mismo que abrir Ajustes > Enlaces permanentes y guardar.
+3. Cambiar la estructura: `update-permalinks {"structure": "/%postname%/", "confirm": true}`. Cambia las URLs públicas de las entradas (las páginas no llevan la estructura, pero sí el prefijo fijo, p. ej. `/blog/`): confírmalo antes con el usuario. Debe incluir `%postname%` o `%post_id%`. No envíes `""` (enlaces simples): el sitio se queda sin `/wp-json/`.
+4. Lee `warnings`: con nginx, o con un `.htaccess` que WordPress no puede escribir, las URLs nuevas dan 404 hasta que alguien con acceso al servidor lo arregle. Compruébalo con `inspect-page` sobre `example`.
+5. Para volver atrás: `restore-snapshot` con el `snapshot_id` de la respuesta.
+
 ## Un cambio no se ve (cachés)
 
 Las escrituras ya purgan solas la caché de lo que cambian (un contenido: esa página, la portada y sus listados; un cambio de diseño global: todo). Si aun así algo no se ve:
 
-1. ¿Es un estilo (colores, tipografía, LESS)? Entonces no es caché: falta recompilar (`get-style-status`).
+1. ¿Es un estilo (colores, tipografía, LESS)? Entonces no es caché: falta recompilar (`get-style-status` → `create-recompile-url`).
 2. `get-cache-status`: qué herramientas de caché hay (WP Super Cache, WP Fastest Cache, W3 Total Cache, LiteSpeed, SiteGround, Nginx Helper, WP Rocket, cachés de hosting, caché de objetos…), qué admite cada una (`supports`) y si están activadas. Lee `problem` y `note`: algunas no pueden funcionar en ese servidor (LiteSpeed fuera de un servidor LiteSpeed, SiteGround fuera de su hosting, Nginx Helper sin Nginx). Sin herramientas, no hay caché que purgar: el problema es otro (el navegador del usuario, una CDN externa).
 3. Purga lo justo: `purge-cache {"scope": "url", "url": "/contacto/"}` o `{"scope": "post", "post_id": 12}`; si no basta, `{"scope": "all"}`. La respuesta dice qué purgó cada herramienta (`purged`: si una no sabe purgar una sola página, purga todo).
 4. Tras cambios grandes (rediseño, muchas páginas), `preload-cache {"action": "start"}` regenera la caché en segundo plano, si la herramienta lo admite. No lo hagas tras cada edición: consume recursos.

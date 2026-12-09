@@ -125,8 +125,8 @@ for name in list-content get-content create-content update-content get-yootheme-
 	create-template update-template delete-template list-library get-library-item save-to-library \
 	insert-from-library list-online-library get-online-library-item import-from-online-library clear-cache get-cache-status purge-cache preload-cache get-cache-settings update-cache-settings list-plugins search-plugins install-plugin activate-plugin deactivate-plugin update-plugin delete-plugin list-post-types trash-content restore-content delete-content \
 	list-revisions restore-revision list-taxonomies list-terms create-term update-term delete-term \
-	get-seo update-seo get-site-settings update-site-settings get-custom-css update-custom-css \
-	get-theme-style list-style-variables update-theme-style get-style-status mark-style-compiled \
+	get-seo update-seo get-site-settings update-site-settings get-permalinks update-permalinks get-custom-css update-custom-css \
+	get-theme-style list-style-variables update-theme-style get-style-status create-recompile-url mark-style-compiled \
 	get-preview-url revoke-preview-url inspect-page 	list-elementor-widgets get-elementor-widget-schema get-elementor-data get-elementor-outline get-elementor-texts get-elementor-node patch-elementor-data update-elementor-data publish-elementor-draft \
 	list-block-types get-block-type-schema get-block-outline get-block-node patch-blocks list-block-patterns get-block-pattern \
 	create-block-pattern update-block-pattern delete-block-pattern insert-block-pattern; do
@@ -324,6 +324,19 @@ check 'update-site-settings' 200 snapshot_id
 eq 'update-site-settings: lema' blogdescription 'Lema de prueba smoke'
 call POST spiral-mcp/restore-snapshot "{\"id\":$(jget snapshot_id),\"confirm\":true}"
 check 'restore-snapshot (ajustes del sitio)' 200
+call GET spiral-mcp/get-permalinks
+check 'get-permalinks' 200 server rest_url tags.0
+PERMA=$(jget structure)
+call POST spiral-mcp/update-permalinks '{}'
+check 'update-permalinks (solo regenerar)' 200 flushed
+eq 'update-permalinks: sin cambios' changed false
+eq 'update-permalinks: misma estructura' structure "$PERMA"
+call POST spiral-mcp/update-permalinks '{"structure":"/smoke/%postname%/"}'
+[ "$STATUS" -ge 400 ] && ok 'update-permalinks exige confirm para cambiar la estructura' || ko 'update-permalinks debería exigir confirm'
+call POST spiral-mcp/update-permalinks '{"structure":"/%categoria%/%postname%/","confirm":true}'
+[ "$STATUS" -ge 400 ] && ok 'update-permalinks rechaza etiquetas que no existen' || ko 'update-permalinks debería rechazar la etiqueta'
+call POST spiral-mcp/update-permalinks '{"structure":"/%category%/","confirm":true}'
+[ "$STATUS" -ge 400 ] && ok 'update-permalinks exige %postname% o %post_id%' || ko 'update-permalinks debería exigir %postname% o %post_id%'
 
 # --- Catálogo de elementos y edición por partes --------------------------
 call GET spiral-mcp/list-elements
@@ -999,6 +1012,15 @@ if [ "$YOOTHEME" = 200 ]; then
 	eq 'mark-style-compiled (force)' needs_recompile false
 	call GET spiral-mcp/get-style-status
 	check 'get-style-status' 200 css.version recompile_url
+	# Enlace de recompilación sin sesión: la página se sirve con el token y sin él no. Compilar exige un navegador.
+	call POST spiral-mcp/create-recompile-url '{"minutes":5}'
+	check 'create-recompile-url' 200 url expires_at style
+	REC_URL="${WP_URL%/}/?$(jget url | php -r 'echo parse_url( stream_get_contents( STDIN ), PHP_URL_QUERY );')"
+	REC_TOKEN=${REC_URL##*=}
+	case "$(curl -sk "$REC_URL")" in *spiral-data*worker.js*) ok 'la página de recompilación se sirve sin sesión' ;; *) ko 'la página de recompilación no trae los datos del estilo' ;; esac
+	[ "$(curl -sk -o /dev/null -w '%{http_code}' "${WP_URL%/}/?spiral_recompile=0000000000000000000000000000000000000000")" = 403 ] && ok 'un token de recompilación inventado da 403' || ko 'un token inventado debería dar 403'
+	[ "$(curl -sk -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d "{\"token\":\"$REC_TOKEN\",\"css\":\"body{color:red}\"}" "${WP_URL%/}/wp-json/spiral-mcp/v1/style")" = 400 ] && ok 'el guardado rechaza un CSS que no es el del estilo' || ko 'el guardado debería rechazar un CSS cualquiera'
+	[ "$(curl -sk -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"token":"0000000000000000000000000000000000000000","css":"x"}' "${WP_URL%/}/wp-json/spiral-mcp/v1/style")" = 403 ] && ok 'el guardado sin token válido da 403' || ko 'el guardado sin token debería dar 403'
 fi
 
 # --- Verificación: vista previa sin sesión e inspección ------------------

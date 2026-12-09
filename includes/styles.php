@@ -138,6 +138,12 @@ add_action( 'wp_abilities_api_init', function () {
  * CSS solo (sin pulsar Guardar). Mientras haya cambios de estilo pendientes,
  * este plugin pone ese flag a true: basta con abrir la URL de recompilación
  * en un navegador con sesión iniciada.
+ *
+ * Sin sesión: spiral-mcp/create-recompile-url da un enlace firmado que caduca.
+ * Su página carga el mismo worker.js del tema, compila como el Personalizador
+ * (comandos "css" y "minify") y envía el CSS a spiral-mcp/v1/style, que lo
+ * guarda como StyleController::save. Sigue haciendo falta un navegador, pero
+ * no iniciar sesión.
  * ---------------------------------------------------------------------- */
 
 /** Servicio Styler de YOOtheme o WP_Error. */
@@ -207,11 +213,261 @@ function spiral_mcp_style_status() {
 		'css'             => array_diff_key( $css, array( 'modified_ts' => 1 ) ) + array( 'modified' => $css['modified_ts'] ? gmdate( 'Y-m-d\TH:i:s\Z', $css['modified_ts'] ) : null ),
 		'recompile_url'   => spiral_mcp_style_recompile_url(),
 	);
+	$error = get_option( 'spiral_mcp_style_error' );
+	if ( is_array( $error ) && (int) ( $error['at'] ?? 0 ) > $css['modified_ts'] ) {
+		$out['last_error'] = array( 'at' => gmdate( 'Y-m-d\TH:i:s\Z', (int) $error['at'] ), 'errors' => array_values( (array) ( $error['errors'] ?? array() ) ) );
+	} elseif ( false !== $error ) {
+		delete_option( 'spiral_mcp_style_error' );
+	}
 	if ( $dirty ) {
-		$out['instructions'] = 'Abre recompile_url en un navegador con sesión iniciada como un usuario con permiso para personalizar el tema y espera unos 10-20 segundos: el Personalizador de YOOtheme recompila el estilo y guarda el CSS solo, sin pulsar nada. Después vuelve a llamar a spiral-mcp/get-style-status: needs_recompile pasará a false. Si el LESS tiene errores, el CSS no se guarda: revisa los últimos valores cambiados.';
+		$out['instructions'] = 'Pide un enlace con spiral-mcp/create-recompile-url y ábrelo en cualquier navegador (no hace falta iniciar sesión; si no tienes navegador, pásaselo al usuario): la página compila el estilo, guarda el CSS y muestra «Estilo recompilado» en unos 10-20 segundos. Después vuelve a llamar a spiral-mcp/get-style-status: needs_recompile pasará a false. Si el LESS tiene errores, el CSS no se guarda y aquí aparece "last_error": revisa los últimos valores cambiados. Alternativa con sesión iniciada: abrir recompile_url (el Personalizador de YOOtheme recompila y guarda solo).';
 	}
 	return $out;
 }
+
+/* -------------------------------------------------------------------------
+ * Recompilación sin sesión (enlace firmado)
+ * ---------------------------------------------------------------------- */
+
+/** Clave del transient de un token de recompilación. */
+function spiral_mcp_recompile_key( $token ) {
+	return 'spiral_mcp_recompile_' . substr( hash( 'sha256', (string) $token ), 0, 40 );
+}
+
+/** Crea un enlace de recompilación. Devuelve [ token, caducidad ]. */
+function spiral_mcp_recompile_create( $seconds ) {
+	$token   = wp_generate_password( 40, false, false );
+	$expires = time() + (int) $seconds;
+	set_transient( spiral_mcp_recompile_key( $token ), array( 'user' => get_current_user_id(), 'expires' => $expires ), (int) $seconds );
+	return array( $token, $expires );
+}
+
+/** Datos de un token vigente o null. Vale hasta que caduca o se guarda el CSS. */
+function spiral_mcp_recompile_token( $token ) {
+	if ( ! preg_match( '/^[A-Za-z0-9]{40}$/', (string) $token ) ) {
+		return null;
+	}
+	$data = get_transient( spiral_mcp_recompile_key( $token ) );
+	return is_array( $data ) && (int) ( $data['expires'] ?? 0 ) > time() ? $data : null;
+}
+
+/** ¿El usuario que pidió el enlace sigue pudiendo cambiar el estilo? Lo deja como usuario actual. */
+function spiral_mcp_recompile_user_can( array $data ) {
+	wp_set_current_user( (int) $data['user'] );
+	return spiral_mcp_user_can_any( array( 'design' ) ) && current_user_can( 'edit_theme_options' );
+}
+
+/**
+ * Lo que el Personalizador envía al worker: el estilo (como GET theme/style de YOOtheme),
+ * el LESS propio y las variables cambiadas. WP_Error si no hay YOOtheme o el estilo no existe.
+ */
+function spiral_mcp_recompile_data() {
+	$styler = spiral_mcp_styler();
+	if ( is_wp_error( $styler ) ) {
+		return $styler;
+	}
+	$read = spiral_mcp_theme_config_read();
+	if ( is_wp_error( $read ) ) {
+		return $read;
+	}
+	try {
+		$config           = \YOOtheme\app( \YOOtheme\Config::class );
+		list( $id, $sub ) = spiral_mcp_style_split( (string) ( $read['config']['style'] ?? 'fuse' ) );
+		$theme            = $styler->getTheme( $id );
+		if ( ! $theme ) {
+			return new WP_Error( 'spiral_mcp_bad_style', sprintf( 'El estilo "%s" no existe en el tema instalado.', $id ) );
+		}
+		$filename = (string) \YOOtheme\Url::to( $theme['file'] );
+		$vars     = is_array( $read['config']['less'] ?? null ) ? $read['config']['less'] : array();
+		if ( '' !== $sub ) {
+			$vars['@internal-style'] = $sub;
+		}
+		return array(
+			'worker' => (string) ( spiral_mcp_styler_config()['worker'] ?? '' ),
+			'style'  => array(
+				'id'       => $id . ( '' !== $sub ? ':' . $sub : '' ),
+				'filename' => $filename,
+				'filepath' => preg_replace( '#[^/]+$#', '', $filename ),
+				'imports'  => (object) \YOOtheme\Event::emit( 'styler.imports|filter', array(), $id ),
+				'vars'     => (object) (array) $config->get( 'theme.styles.vars', array() ),
+				'desturl'  => (string) \YOOtheme\Url::to( '~theme/css' ),
+			),
+			'input'  => (string) ( $read['config']['custom_less'] ?? '' ),
+			'vars'   => (object) $vars,
+		);
+	} catch ( Throwable $e ) {
+		return new WP_Error( 'spiral_mcp_style_data', 'No se pudieron leer los archivos del estilo de YOOtheme: ' . $e->getMessage() );
+	}
+}
+
+/** Guarda el CSS compilado como StyleController::save de YOOtheme (fuentes de Google locales, cabecera con versión y fecha). */
+function spiral_mcp_recompile_save( $css, $rtl ) {
+	try {
+		$config = \YOOtheme\app( \YOOtheme\Config::class );
+		$fonts  = \YOOtheme\app( \YOOtheme\Theme\Styler\StyleFontLoader::class );
+		$dir    = \YOOtheme\Path::get( '~theme/css' );
+	} catch ( Throwable $e ) {
+		return new WP_Error( 'spiral_mcp_no_yootheme', 'YOOtheme Pro no está activo en este sitio.' );
+	}
+	$written = array();
+	foreach ( array( '' => (string) $css, '.rtl' => (string) $rtl ) as $suffix => $data ) {
+		if ( '' === $data ) {
+			continue;
+		}
+		try {
+			$match = $fonts->parse( $data );
+			if ( $match ) {
+				$local = $fonts->css( $match[1], $dir );
+				if ( $local ) {
+					$data = str_replace( $match[0], $local, $data );
+				}
+			}
+		} catch ( Throwable $e ) {
+			// Sin conexión con Google Fonts: se queda el @import, como en YOOtheme.
+		}
+		$data  = '/* YOOtheme Pro v' . $config->get( 'theme.version' ) . ' compiled on ' . date( DATE_W3C ) . " */\n" . $data; // phpcs:ignore WordPress.DateTime.RestrictedFunctions.date_date
+		$files = array( "{$dir}/theme.{$config->get( 'theme.id' )}{$suffix}.css" );
+		if ( $config->get( 'theme.default' ) ) {
+			$files[] = "{$dir}/theme{$suffix}.css";
+		}
+		foreach ( $files as $file ) {
+			if ( ! file_put_contents( $file, $data ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+				return new WP_Error( 'spiral_mcp_style_write', sprintf( 'No se pudo escribir %s: revisa los permisos de la carpeta css del tema.', basename( $file ) ), array( 'status' => 500 ) );
+			}
+			$written[] = basename( $file );
+		}
+	}
+	clearstatcache();
+	return $written;
+}
+
+/** Endpoint POST /spiral-mcp/v1/style: recibe { token, css, rtl } o { token, errors } de la página de recompilación. */
+function spiral_mcp_recompile_endpoint( WP_REST_Request $request ) {
+	$token = (string) $request['token'];
+	$data  = spiral_mcp_recompile_token( $token );
+	if ( ! $data ) {
+		return new WP_Error( 'spiral_mcp_recompile_token', 'El enlace de recompilación no existe, ya se usó o caducó. Pide otro con spiral-mcp/create-recompile-url.', array( 'status' => 403 ) );
+	}
+	if ( ! spiral_mcp_recompile_user_can( $data ) ) {
+		return new WP_Error( 'spiral_mcp_forbidden', 'El usuario que pidió el enlace ya no tiene permiso para cambiar el estilo.', array( 'status' => 403 ) );
+	}
+	$errors = $request['errors'];
+	if ( is_array( $errors ) && $errors ) {
+		$errors = array_slice( array_map( function ( $e ) {
+			return substr( sanitize_text_field( is_scalar( $e ) ? (string) $e : '' ), 0, 300 );
+		}, array_values( $errors ) ), 0, 20 );
+		update_option( 'spiral_mcp_style_error', array( 'at' => time(), 'errors' => $errors ), false );
+		return new WP_REST_Response( array( 'saved' => false, 'errors' => $errors ), 200 );
+	}
+	$css = $request['css'];
+	$rtl = $request['rtl'];
+	// Un CSS de YOOtheme es UIkit compilado: cualquier otra cosa no viene de la página de recompilación.
+	if ( ! is_string( $css ) || strlen( $css ) < 1000 || false === strpos( $css, '.uk-' ) || strlen( $css ) > 16 * MB_IN_BYTES || ( null !== $rtl && ( ! is_string( $rtl ) || strlen( $rtl ) > 16 * MB_IN_BYTES ) ) ) {
+		return new WP_Error( 'spiral_mcp_bad_input', 'Se esperaba el CSS compilado del estilo en "css" (y "rtl").', array( 'status' => 400 ) );
+	}
+	$result = spiral_mcp_log_run( 'spiral-mcp/create-recompile-url', function () use ( $css, $rtl ) {
+		$written = spiral_mcp_recompile_save( $css, (string) $rtl );
+		return is_wp_error( $written ) ? $written : array( 'id' => 'css', 'files' => $written );
+	}, array( 'via' => 'recompile-url', 'bytes' => strlen( $css ) ), array( 'type' => 'theme_style', 'id' => 'id' ) );
+	if ( is_wp_error( $result ) ) {
+		return $result;
+	}
+	delete_transient( spiral_mcp_recompile_key( $token ) );
+	delete_option( 'spiral_mcp_style_error' );
+	if ( function_exists( 'spiral_mcp_cache_purge' ) && spiral_mcp_setting( 'auto_purge' ) ) {
+		spiral_mcp_cache_purge( 'all' );
+	}
+	return new WP_REST_Response( array( 'saved' => true, 'files' => $result['files'] ) + spiral_mcp_style_status(), 200 );
+}
+
+add_action( 'rest_api_init', function () {
+	register_rest_route( 'spiral-mcp/v1', '/style', array(
+		'methods'             => 'POST',
+		'callback'            => 'spiral_mcp_recompile_endpoint',
+		// La autorización es el token (ligado a quien lo pidió y con caducidad); los permisos de ese usuario se comprueban en el callback.
+		'permission_callback' => function ( WP_REST_Request $request ) {
+			return null !== spiral_mcp_recompile_token( (string) $request['token'] )
+				? true
+				: new WP_Error( 'spiral_mcp_recompile_token', 'El enlace de recompilación no existe, ya se usó o caducó. Pide otro con spiral-mcp/create-recompile-url.', array( 'status' => 403 ) );
+		},
+	) );
+} );
+
+/** Página mínima (sin tema ni sesión) con un mensaje. */
+function spiral_mcp_recompile_page( $status, $body ) {
+	status_header( $status );
+	nocache_headers();
+	header( 'Content-Type: text/html; charset=utf-8' );
+	header( 'X-Robots-Tag: noindex, nofollow' );
+	header( 'Referrer-Policy: no-referrer' );
+	echo '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recompilar el estilo</title>';
+	echo '<style>body{font:16px/1.5 system-ui,sans-serif;max-width:40em;margin:15vh auto;padding:0 1.5em;color:#222}h1{font-size:1.4em}li{color:#b00020}</style></head><body>';
+	echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- HTML fijo construido aquí.
+	echo '</body></html>';
+	exit;
+}
+
+// /?spiral_recompile=<token>: compila el estilo en el navegador que la abre y guarda el CSS, sin sesión.
+add_action( 'init', function () {
+	if ( is_admin() || empty( $_GET['spiral_recompile'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return;
+	}
+	$token = sanitize_text_field( wp_unslash( $_GET['spiral_recompile'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$data  = spiral_mcp_recompile_token( $token );
+	if ( ! $data || ! spiral_mcp_recompile_user_can( $data ) ) {
+		wp_set_current_user( 0 );
+		spiral_mcp_recompile_page( 403, '<h1 id="spiral-status">Enlace no válido</h1><p>Este enlace de recompilación no existe, ya se usó o caducó. Pide otro con spiral-mcp/create-recompile-url.</p>' );
+	}
+	wp_set_current_user( 0 );
+	$style = spiral_mcp_recompile_data();
+	if ( is_wp_error( $style ) || '' === $style['worker'] ) {
+		spiral_mcp_recompile_page( 500, '<h1 id="spiral-status">No se puede recompilar</h1><p>' . esc_html( is_wp_error( $style ) ? $style->get_error_message() : 'No se encontró el compilador de YOOtheme (worker.js).' ) . '</p>' );
+	}
+	$style += array( 'save' => rest_url( 'spiral-mcp/v1/style' ), 'token' => $token );
+	$json   = wp_json_encode( $style, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+	$script = <<<'JS'
+(async function () {
+	const D = JSON.parse(document.getElementById('spiral-data').textContent);
+	const title = document.getElementById('spiral-status'), text = document.getElementById('spiral-text'), list = document.getElementById('spiral-errors');
+	const show = (state, heading, message, errors) => {
+		document.body.dataset.state = state;
+		document.title = title.textContent = heading;
+		text.textContent = message;
+		list.replaceChildren(...(errors || []).map((e) => Object.assign(document.createElement('li'), { textContent: e })));
+	};
+	const post = (body) => fetch(D.save, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ token: D.token }, body)) }).then(async (r) => {
+		const json = await r.json().catch(() => ({}));
+		if (!r.ok) { throw new Error(json.message || 'El servidor respondió ' + r.status + '.'); }
+		return json;
+	});
+	// Mismo protocolo que el Personalizador de YOOtheme: [id, {cmd, data}] => {id, result | error}.
+	const run = (cmd, data) => new Promise((resolve, reject) => {
+		const worker = new Worker(D.worker);
+		worker.onerror = (e) => { worker.terminate(); reject(new Error(e.message || 'No se pudo cargar el compilador de YOOtheme.')); };
+		worker.onmessage = ({ data: m }) => { worker.terminate(); m.error ? reject(new Error(String(m.error.message || m.error))) : resolve(m.result); };
+		worker.postMessage([0, { cmd, data }]);
+	});
+	try {
+		const built = await run('css', { cmd: 'css', style: D.style, input: D.input, vars: D.vars });
+		const errors = (built.errors || []).map(String);
+		if (errors.length || !built.css) {
+			if (!errors.length) { errors.push('El compilador no devolvió CSS.'); }
+			await post({ errors }).catch(() => {});
+			return show('error', 'El estilo tiene errores', 'No se ha guardado nada. Corrige estos valores y vuelve a abrir el enlace:', errors);
+		}
+		text.textContent = 'Guardando el CSS…';
+		const min = await run('minify', { style: D.style, css: built.css });
+		await post({ css: min.css, rtl: min.rtl || '' });
+		show('done', 'Estilo recompilado', 'El CSS del sitio ya está actualizado. Puedes cerrar esta página.');
+	} catch (e) {
+		const message = String(e && e.message || e);
+		await post({ errors: [message] }).catch(() => {});
+		show('error', 'No se pudo recompilar', 'No se ha guardado nada.', [message]);
+	}
+})();
+JS;
+	spiral_mcp_recompile_page( 200, '<h1 id="spiral-status">Recompilando el estilo…</h1><p id="spiral-text">Compilando el estilo de YOOtheme en este navegador. Tarda unos segundos: no cierres la página.</p><ul id="spiral-errors"></ul><script type="application/json" id="spiral-data">' . $json . '</script><script>' . $script . '</script>' );
+}, 20 );
 
 /** Marca el estilo como pendiente de recompilar. */
 function spiral_mcp_style_mark_dirty() {
@@ -484,7 +740,7 @@ add_action( 'wp_abilities_api_init', function () {
 	spiral_mcp_register_ability( 'spiral-mcp/update-theme-style', array(
 		'requires'            => 'yootheme',
 		'label'               => 'Cambiar el estilo de YOOtheme',
-		'description'         => 'Cambia el estilo de YOOtheme: "style" (estilo base o "estilo:variación", ver spiral-mcp/get-theme-style), "less" (variables a cambiar, merge, p. ej. {"@global-primary-background": "#e63946", "@global-font-family": "\'Roboto\'"}; null devuelve una variable a su valor por defecto; las fuentes de Google van entre comillas simples y YOOtheme las descarga sola) y/o "custom_less" (reemplaza el LESS propio). IMPORTANTE: el CSS NO cambia hasta recompilar. La respuesta trae needs_recompile, recompile_url e instrucciones: abre esa URL en un navegador con sesión iniciada y espera a que spiral-mcp/get-style-status diga needs_recompile=false. Para un retoque que se vea al instante usa spiral-mcp/update-custom-css. Antes guarda un snapshot de la configuración ("snapshot_id").',
+		'description'         => 'Cambia el estilo de YOOtheme: "style" (estilo base o "estilo:variación", ver spiral-mcp/get-theme-style), "less" (variables a cambiar, merge, p. ej. {"@global-primary-background": "#e63946", "@global-font-family": "\'Roboto\'"}; null devuelve una variable a su valor por defecto; las fuentes de Google van entre comillas simples y YOOtheme las descarga sola) y/o "custom_less" (reemplaza el LESS propio). IMPORTANTE: el CSS NO cambia hasta recompilar. La respuesta trae needs_recompile e instrucciones: pide un enlace con spiral-mcp/create-recompile-url, ábrelo en un navegador (sin sesión; si no tienes navegador, dáselo al usuario) y espera a que spiral-mcp/get-style-status diga needs_recompile=false. Para un retoque que se vea al instante usa spiral-mcp/update-custom-css. Antes guarda un snapshot de la configuración ("snapshot_id").',
 		'category'            => 'spiral-mcp-styles',
 		'group'               => 'design',
 		'log'                 => $log,
@@ -582,7 +838,7 @@ add_action( 'wp_abilities_api_init', function () {
 	spiral_mcp_register_ability( 'spiral-mcp/get-style-status', array(
 		'requires'            => 'yootheme',
 		'label'               => 'Estado de compilación del estilo',
-		'description'         => 'Indica si hay cambios de estilo de YOOtheme pendientes de compilar (needs_recompile, desde cuándo), la versión y fecha del CSS compilado actual y la URL de recompilación con instrucciones. Cuando el CSS se ha recompilado después del último cambio, needs_recompile pasa a false sola.',
+		'description'         => 'Indica si hay cambios de estilo de YOOtheme pendientes de compilar (needs_recompile, desde cuándo), la versión y fecha del CSS compilado actual, el último error de compilación (last_error) y cómo recompilar (spiral-mcp/create-recompile-url da un enlace que no pide sesión; recompile_url es el Personalizador, con sesión). Cuando el CSS se ha recompilado después del último cambio, needs_recompile pasa a false sola.',
 		'category'            => 'spiral-mcp-styles',
 		'group'               => 'design',
 		'input_schema'        => array( 'type' => 'object', 'properties' => new stdClass() ),
@@ -591,6 +847,37 @@ add_action( 'wp_abilities_api_init', function () {
 			return spiral_mcp_style_status();
 		},
 		'meta'                => spiral_mcp_meta( true, false, true ),
+	) );
+
+	spiral_mcp_register_ability( 'spiral-mcp/create-recompile-url', array(
+		'requires'            => 'yootheme',
+		'label'               => 'Crear un enlace para recompilar el estilo',
+		'description'         => 'Crea un enlace que recompila el estilo de YOOtheme SIN iniciar sesión: al abrirlo en cualquier navegador (el tuyo, si tienes uno que ejecute JavaScript, o el del usuario) la página compila el LESS, guarda el CSS del sitio y muestra «Estilo recompilado» en unos 10-20 segundos. Úsalo después de spiral-mcp/update-theme-style, de restaurar un snapshot que cambie el estilo o de actualizar YOOtheme. Hace falta un navegador porque YOOtheme solo compila con JavaScript: no basta con pedir la URL con curl o una herramienta de lectura de páginas. El enlace vale "minutes" (30 por defecto, máximo 120), se puede abrir más de una vez y deja de valer en cuanto guarda el CSS; quien lo tenga solo puede recompilar el estilo. Después comprueba con spiral-mcp/get-style-status que needs_recompile es false; si el LESS tiene errores no se guarda nada y aparecen en "last_error".',
+		'category'            => 'spiral-mcp-styles',
+		'group'               => 'design',
+		'log'                 => $log + array( 'purge' => false ),
+		'input_schema'        => array(
+			'type'       => 'object',
+			'properties' => array(
+				'minutes' => array( 'type' => 'integer', 'minimum' => 5, 'maximum' => 120, 'default' => 30 ),
+			),
+		),
+		'permission_callback' => $can,
+		'execute_callback'    => function ( $input = array() ) {
+			$data = spiral_mcp_recompile_data();
+			if ( is_wp_error( $data ) ) {
+				return $data;
+			}
+			$minutes                = min( 120, max( 5, (int) ( ( (array) $input )['minutes'] ?? 30 ) ) );
+			list( $token, $expires ) = spiral_mcp_recompile_create( $minutes * MINUTE_IN_SECONDS );
+			return array(
+				'url'          => add_query_arg( 'spiral_recompile', $token, home_url( '/' ) ),
+				'expires_at'   => gmdate( 'Y-m-d\TH:i:s\Z', $expires ),
+				'style'        => $data['style']['id'],
+				'instructions' => 'Abre "url" en un navegador (sin sesión) y espera a que la página diga «Estilo recompilado». Después llama a spiral-mcp/get-style-status.',
+			) + array_intersect_key( spiral_mcp_style_status(), array( 'needs_recompile' => 1, 'dirty_since' => 1, 'css' => 1 ) );
+		},
+		'meta'                => spiral_mcp_meta( false, false, false ),
 	) );
 
 	spiral_mcp_register_ability( 'spiral-mcp/mark-style-compiled', array(
@@ -610,7 +897,7 @@ add_action( 'wp_abilities_api_init', function () {
 		'execute_callback'    => function ( $input = array() ) {
 			$status = spiral_mcp_style_status();
 			if ( $status['needs_recompile'] && empty( ( (array) $input )['force'] ) ) {
-				return new WP_Error( 'spiral_mcp_not_compiled', 'El CSS compilado es anterior al último cambio de estilo. Abre recompile_url (ver spiral-mcp/get-style-status) o envía "force": true.' );
+				return new WP_Error( 'spiral_mcp_not_compiled', 'El CSS compilado es anterior al último cambio de estilo. Recompila con spiral-mcp/create-recompile-url o envía "force": true.' );
 			}
 			delete_option( 'spiral_mcp_style_dirty' );
 			return spiral_mcp_style_status();

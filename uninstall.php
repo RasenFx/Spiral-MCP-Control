@@ -29,6 +29,8 @@ if ( is_array( $spiral_mcp_service ) && ! empty( $spiral_mcp_service['user_id'] 
 delete_option( 'spiral_mcp_service' );
 delete_option( 'spiral_mcp_db_version' );
 delete_option( 'spiral_mcp_style_dirty' );
+delete_option( 'spiral_mcp_style_error' );
+delete_option( 'spiral_mcp_flush_rewrite' );
 delete_option( 'spiral_mcp_disabled_abilities' );
 delete_option( 'spiral_mcp_agent_caps' );
 $spiral_mcp_settings = (array) get_option( 'spiral_mcp_settings', array() );

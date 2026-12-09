@@ -71,10 +71,11 @@ El mismo flujo sirve para el footer, los mega menús, los widgets de builder y l
 
 ## Estilos: el CSS no cambia solo
 
-`update-theme-style` (colores, tipografía, estilo base, LESS) guarda la configuración, pero **el CSS no cambia hasta recompilar**, y YOOtheme solo compila en un navegador. La respuesta trae `needs_recompile: true` y `recompile_url`:
+`update-theme-style` (colores, tipografía, estilo base, LESS) guarda la configuración, pero **el CSS no cambia hasta recompilar**, y YOOtheme solo compila con JavaScript, en un navegador. La respuesta trae `needs_recompile: true`. Pide un enlace con `create-recompile-url`: quien lo abre recompila y guarda el CSS **sin iniciar sesión** (la página dice «Estilo recompilado» en 10-20 s).
 
-- Si tienes navegador: abre `recompile_url` con la sesión del usuario, espera 10-20 s y comprueba con `get-style-status` que `needs_recompile` es `false`.
-- Si no lo tienes: díselo claramente al usuario y pásale `recompile_url` para que la abra él. No digas que el cambio ya se ve.
+- Si tienes un navegador que ejecute JavaScript: abre el enlace, espera y comprueba con `get-style-status` que `needs_recompile` es `false`. Leer la URL con una herramienta de descarga (curl, fetch) no compila nada.
+- Si no lo tienes: díselo claramente al usuario y pásale el enlace para que lo abra él (vale 30 minutos; no tiene que entrar en wp-admin). No digas que el cambio ya se ve.
+- Si el LESS tiene errores no se guarda nada: `get-style-status` los trae en `last_error`. Corrige el valor y pide otro enlace.
 - Para un retoque que deba verse al instante, usa `update-custom-css` (no necesita recompilar).
 
 ## Sitios con Elementor

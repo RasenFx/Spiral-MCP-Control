@@ -1,6 +1,6 @@
 # Referencia de abilities spiral-mcp/*
 
-Generada a partir de los esquemas registrados por el plugin (v1.41.0). Cada ability trae además su descripción completa en la lista de herramientas MCP: léela allí para los detalles. Aquí está la vista de conjunto: método implícito, parámetros obligatorios (**negrita**) y opcionales.
+Generada a partir de los esquemas registrados por el plugin (v1.43.0). Cada ability trae además su descripción completa en la lista de herramientas MCP: léela allí para los detalles. Aquí está la vista de conjunto: método implícito, parámetros obligatorios (**negrita**) y opcionales.
 
 Las abilities de YOOtheme (layouts, `get-yootheme-layout`, áreas del tema, configuración, plantillas, biblioteca, librería online y estilo) solo existen si YOOtheme Pro es el tema activo, y las de plantillas y estilos globales de Gutenberg (`list-block-templates` … `update-global-styles`), solo con un tema de bloques. En un sitio con Elementor el diseño va por las herramientas `elementor/*` de su MCP, y con Secure Custom Fields la estructura de los campos (grupos, campos, tipos, taxonomías y páginas de opciones) por las `scf/*` que registra SCF; ninguna de las dos está en esta referencia (Spiral solo las envuelve): lee su descripción en la lista de herramientas (ver «Sitios con Elementor» y «Campos personalizados» en `SKILL.md`).
 
@@ -169,6 +169,7 @@ Leyenda: lectura = no cambia nada; escritura = se registra en la auditoría; des
 | `list-style-variables` | lectura | component `string`, group `string`, search `string`, modified_only `boolean`, per_page `integer`, page `integer` |
 | `update-theme-style` | escritura | style `string`, less `object`, custom_less `string` |
 | `get-style-status` | lectura | — |
+| `create-recompile-url` | escritura | minutes `integer` |
 | `mark-style-compiled` | escritura | force `boolean` |
 
 ## Verificación
@@ -189,6 +190,8 @@ Leyenda: lectura = no cambia nada; escritura = se registra en la auditoría; des
 | `update-seo-settings` | escritura | **settings** `object` |
 | `get-site-settings` | lectura | — |
 | `update-site-settings` | escritura | blogname `string`, blogdescription `string`, show_on_front `"posts" / "page"`, page_on_front `integer`, page_for_posts `integer`, site_icon `integer`, timezone_string `string` |
+| `get-permalinks` | lectura | — |
+| `update-permalinks` | escritura | structure `string`, category_base `string`, tag_base `string`, confirm `boolean` |
 
 ## Snapshots
 

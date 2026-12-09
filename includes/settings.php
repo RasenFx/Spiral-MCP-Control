@@ -1,7 +1,7 @@
 <?php
 /**
- * Ajustes del sitio: identidad (nombre, descripción corta, icono), portada y zona horaria.
- * Grupo de permisos "settings".
+ * Ajustes del sitio: identidad (nombre, descripción corta, icono), portada, zona horaria
+ * y enlaces permanentes. Grupo de permisos "settings".
  *
  * @package Spiral_MCP_Control
  */
@@ -35,6 +35,171 @@ function spiral_mcp_site_settings_out() {
 }
 
 /* -------------------------------------------------------------------------
+ * Enlaces permanentes
+ *
+ * WP_Rewrite::set_permalink_structure() llama a init(), que vacía las reglas
+ * que los plugins añadieron en esta petición (entre ellas las de /wp-json/).
+ * Por eso wp-admin guarda, redirige y regenera en la petición siguiente. Aquí
+ * se hace igual: tras un cambio se escribe el .htaccess, se borran las reglas
+ * guardadas y se deja la opción spiral_mcp_flush_rewrite para regenerarlas,
+ * ya completas, en la siguiente petición.
+ * ---------------------------------------------------------------------- */
+
+/** Etiquetas que admite una estructura de enlaces permanentes. */
+function spiral_mcp_permalink_tags() {
+	return array( '%year%', '%monthnum%', '%day%', '%hour%', '%minute%', '%second%', '%post_id%', '%postname%', '%category%', '%author%' );
+}
+
+/** Carga las funciones de wp-admin que escriben el .htaccess (flush_rewrite_rules solo lo escribe si existen). */
+function spiral_mcp_permalink_admin_includes() {
+	require_once ABSPATH . 'wp-admin/includes/file.php';
+	require_once ABSPATH . 'wp-admin/includes/misc.php';
+}
+
+/** Prefijo "/blog" de la estructura en el sitio principal de un multisitio por subdirectorios. */
+function spiral_mcp_permalink_blog_prefix() {
+	return is_multisite() && ! is_subdomain_install() && is_main_site() && 0 === strpos( (string) get_option( 'permalink_structure' ), '/blog/' ) ? '/blog' : '';
+}
+
+/** Valida y normaliza una estructura como la pantalla Ajustes > Enlaces permanentes. Devuelve el texto o WP_Error. */
+function spiral_mcp_permalink_normalize( $structure ) {
+	$structure = trim( (string) $structure );
+	if ( '' === $structure ) {
+		return '';
+	}
+	if ( preg_match( '/[\s<>"\'?&\\\\]/', $structure ) ) {
+		return new WP_Error( 'spiral_mcp_bad_permalink', '"structure" solo admite barras, texto fijo y etiquetas, p. ej. "/%postname%/".' );
+	}
+	preg_match_all( '/%[^\/%]*%/', $structure, $m );
+	$unknown = array_diff( $m[0], spiral_mcp_permalink_tags() );
+	if ( $unknown || substr_count( $structure, '%' ) !== 2 * count( $m[0] ) ) {
+		return new WP_Error( 'spiral_mcp_bad_permalink', sprintf( 'Etiqueta no válida en "structure"%s. Las que existen: %s.', $unknown ? ' (' . implode( ', ', $unknown ) . ')' : '', implode( ', ', spiral_mcp_permalink_tags() ) ) );
+	}
+	if ( ! array_intersect( array( '%postname%', '%post_id%' ), $m[0] ) ) {
+		return new WP_Error( 'spiral_mcp_bad_permalink', '"structure" debe incluir %postname% o %post_id%: sin una de las dos, dos entradas podrían compartir URL.' );
+	}
+	spiral_mcp_permalink_admin_includes();
+	$prefix      = got_url_rewrite() ? '' : '/index.php';
+	$blog_prefix = spiral_mcp_permalink_blog_prefix();
+	$structure   = preg_replace( '#/+#', '/', '/' . str_replace( '#', '', $structure ) );
+	if ( $blog_prefix && 0 === strpos( $structure, '/blog/' ) ) {
+		$structure = substr( $structure, 5 );
+	}
+	if ( $prefix && $blog_prefix ) {
+		$structure = $prefix . preg_replace( '#^/?index\.php#', '', $structure );
+	} elseif ( $prefix && 0 !== strpos( $structure, '/index.php/' ) ) {
+		$structure = $prefix . $structure;
+	} else {
+		$structure = $blog_prefix . $structure;
+	}
+	return (string) sanitize_option( 'permalink_structure', $structure );
+}
+
+/** Normaliza una base de categorías o etiquetas ("" = la de WordPress). Devuelve el texto o WP_Error. */
+function spiral_mcp_permalink_base( $key, $value ) {
+	$value = trim( (string) $value );
+	if ( '' === $value ) {
+		return '';
+	}
+	if ( ! preg_match( '#^/?[\p{L}\p{N}_\-]+(/[\p{L}\p{N}_\-]+)*/?$#u', $value ) ) {
+		return new WP_Error( 'spiral_mcp_bad_permalink', sprintf( '"%s" debe ser un texto de URL sin espacios ni símbolos, p. ej. "temas".', $key ) );
+	}
+	$value = spiral_mcp_permalink_blog_prefix() . preg_replace( '#/+#', '/', '/' . $value );
+	return untrailingslashit( (string) sanitize_option( $key, $value ) );
+}
+
+/** Estado de los enlaces permanentes y del servidor. */
+function spiral_mcp_permalinks_out() {
+	global $wp_rewrite, $is_apache, $is_nginx, $is_IIS, $is_caddy;
+	spiral_mcp_permalink_admin_includes();
+	$structure = (string) get_option( 'permalink_structure' );
+	$server    = $is_nginx ? 'nginx' : ( $is_apache ? 'apache' : ( $is_IIS ? 'iis' : ( ! empty( $is_caddy ) ? 'caddy' : 'other' ) ) );
+	$home      = get_home_path();
+	$htaccess  = 'apache' !== $server ? null : ( is_writable( $home . '.htaccess' ) || ( ! file_exists( $home . '.htaccess' ) && is_writable( $home ) ) );
+	$latest    = get_posts( array( 'numberposts' => 1, 'post_status' => 'publish', 'suppress_filters' => true ) );
+	$rules     = get_option( 'rewrite_rules' );
+	return array(
+		'structure'         => $structure,
+		'pretty'            => '' !== $structure,
+		'uses_index_php'    => (bool) $wp_rewrite->using_index_permalinks(),
+		'category_base'     => (string) get_option( 'category_base' ),
+		'tag_base'          => (string) get_option( 'tag_base' ),
+		'tags'              => spiral_mcp_permalink_tags(),
+		'server'            => $server,
+		'htaccess_writable' => $htaccess,
+		'rules'             => is_array( $rules ) ? count( $rules ) : 0,
+		'pending_flush'     => (bool) get_option( 'spiral_mcp_flush_rewrite' ),
+		'example'           => $latest ? wp_make_link_relative( (string) get_permalink( $latest[0] ) ) : null,
+		'rest_url'          => wp_make_link_relative( rest_url() ),
+	);
+}
+
+/** Guarda estructura y bases (null = no tocar). Devuelve true si algo cambió. */
+function spiral_mcp_permalinks_write( $structure, $category_base, $tag_base ) {
+	global $wp_rewrite;
+	$changed = false;
+	if ( null !== $structure && (string) get_option( 'permalink_structure' ) !== $structure ) {
+		$wp_rewrite->set_permalink_structure( $structure );
+		$changed = true;
+	}
+	if ( null !== $category_base && (string) get_option( 'category_base' ) !== $category_base ) {
+		$wp_rewrite->set_category_base( $category_base );
+		$changed = true;
+	}
+	if ( null !== $tag_base && (string) get_option( 'tag_base' ) !== $tag_base ) {
+		$wp_rewrite->set_tag_base( $tag_base );
+		$changed = true;
+	}
+	return $changed;
+}
+
+/**
+ * Regenera las reglas. Tras un cambio ($changed) solo se escribe el .htaccess y se deja el resto
+ * para la petición siguiente (ver la cabecera de esta sección); sin cambios, se regenera aquí.
+ */
+function spiral_mcp_permalinks_flush( $changed ) {
+	spiral_mcp_permalink_admin_includes();
+	if ( ! $changed ) {
+		flush_rewrite_rules();
+		return;
+	}
+	if ( apply_filters( 'flush_rewrite_rules_hard', true ) ) {
+		save_mod_rewrite_rules();
+		if ( function_exists( 'iis7_save_url_rewrite_rules' ) ) {
+			iis7_save_url_rewrite_rules();
+		}
+	}
+	delete_option( 'rewrite_rules' );
+	update_option( 'spiral_mcp_flush_rewrite', 1, true );
+}
+
+// Regeneración pendiente de un cambio hecho en la petición anterior, ya con todas las reglas registradas.
+add_action( 'wp_loaded', function () {
+	if ( ! get_option( 'spiral_mcp_flush_rewrite' ) ) {
+		return;
+	}
+	delete_option( 'spiral_mcp_flush_rewrite' );
+	spiral_mcp_permalink_admin_includes();
+	flush_rewrite_rules();
+}, 99 );
+
+/** Avisos sobre el servidor tras guardar. */
+function spiral_mcp_permalinks_warnings( array $out ) {
+	$warnings = array();
+	if ( $out['pretty'] && 'apache' === $out['server'] && false === $out['htaccess_writable'] && ! $out['uses_index_php'] ) {
+		$warnings[] = 'WordPress no puede escribir el .htaccess: las URLs nuevas darán 404 hasta que alguien con acceso al servidor añada las reglas de WordPress (Ajustes > Enlaces permanentes las muestra).';
+	}
+	if ( $out['pretty'] && 'nginx' === $out['server'] ) {
+		$warnings[] = 'El servidor es nginx: las URLs solo funcionan si su configuración tiene try_files $uri $uri/ /index.php?$args; (no se puede comprobar ni cambiar desde WordPress).';
+	}
+	if ( $out['uses_index_php'] ) {
+		$warnings[] = 'El servidor no reescribe URLs: los enlaces llevan /index.php/ delante.';
+	}
+	return $warnings;
+}
+
+
+/* -------------------------------------------------------------------------
  * Snapshots: opciones (ref = nombres separados por comas)
  * ---------------------------------------------------------------------- */
 
@@ -64,6 +229,22 @@ add_filter( 'spiral_mcp_snapshot_kinds', function ( $kinds ) {
 			return true;
 		},
 	);
+	$kinds['permalinks'] = array(
+		'group'   => 'settings',
+		'cap'     => 'edit_theme_options',
+		'capture' => function () {
+			return array(
+				'permalink_structure' => (string) get_option( 'permalink_structure' ),
+				'category_base'       => (string) get_option( 'category_base' ),
+				'tag_base'            => (string) get_option( 'tag_base' ),
+			);
+		},
+		'restore' => function ( $ref, $data ) {
+			$data = (array) $data;
+			spiral_mcp_permalinks_flush( spiral_mcp_permalinks_write( (string) ( $data['permalink_structure'] ?? '' ), (string) ( $data['category_base'] ?? '' ), (string) ( $data['tag_base'] ?? '' ) ) );
+			return true;
+		},
+	);
 	return $kinds;
 } );
 
@@ -74,7 +255,7 @@ add_filter( 'spiral_mcp_snapshot_kinds', function ( $kinds ) {
 add_action( 'wp_abilities_api_categories_init', function () {
 	wp_register_ability_category( 'spiral-mcp-settings', array(
 		'label'       => 'Ajustes Spiral-MCP',
-		'description' => 'Ajustes generales del sitio: identidad, portada y zona horaria.',
+		'description' => 'Ajustes generales del sitio: identidad, portada, zona horaria y enlaces permanentes.',
 	) );
 } );
 
@@ -171,6 +352,78 @@ add_action( 'wp_abilities_api_init', function () {
 				update_option( $key, $value );
 			}
 			return spiral_mcp_site_settings_out() + array( 'snapshot_id' => $snapshot, 'warnings' => $warnings );
+		},
+		'meta'                => spiral_mcp_meta( false, false, true ),
+	) );
+
+	spiral_mcp_register_ability( 'spiral-mcp/get-permalinks', array(
+		'label'               => 'Leer los enlaces permanentes',
+		'description'         => 'Devuelve la estructura de enlaces permanentes ("structure"; vacía = enlaces simples "?p=123", con los que /wp-json/ no existe), las bases de categorías y etiquetas, las etiquetas admitidas ("tags"), el servidor web, si WordPress puede escribir el .htaccess (solo Apache), cuántas reglas de reescritura hay guardadas ("rules") y la URL de la última entrada publicada como ejemplo.',
+		'category'            => 'spiral-mcp-settings',
+		'group'               => 'settings',
+		'input_schema'        => array( 'type' => 'object', 'properties' => new stdClass() ),
+		'permission_callback' => $can,
+		'execute_callback'    => function () {
+			return spiral_mcp_permalinks_out();
+		},
+		'meta'                => spiral_mcp_meta( true, false, true ),
+	) );
+
+	spiral_mcp_register_ability( 'spiral-mcp/update-permalinks', array(
+		'label'               => 'Cambiar los enlaces permanentes o regenerar sus reglas',
+		'description'         => 'Sin argumentos, regenera las reglas de reescritura (lo mismo que abrir Ajustes > Enlaces permanentes y guardar): úsalo cuando una URL que debería existir da 404, p. ej. tras registrar un tipo de contenido. Con "structure" cambia la estructura de las URLs de las entradas, p. ej. "/%postname%/" (recomendada), "/blog/%postname%/" o "/%year%/%monthnum%/%postname%/"; debe incluir %postname% o %post_id%, y "" vuelve a los enlaces simples (no lo hagas: deja sin /wp-json/ y puede cortar esta conexión). "category_base" y "tag_base" cambian el prefijo de los archivos de categorías y etiquetas ("" = el de WordPress). Cambiar la estructura o las bases cambia las URLs públicas de todo el sitio (WordPress redirige muchas de las antiguas, pero no todas): confírmalo con el usuario y envía "confirm": true. Escribe el .htaccess en Apache; lee "warnings" (nginx o un .htaccess sin permisos necesitan a alguien con acceso al servidor). Tras un cambio, las reglas se terminan de regenerar en la siguiente petición al sitio ("pending_flush"). Antes guarda un snapshot ("snapshot_id").',
+		'category'            => 'spiral-mcp-settings',
+		'group'               => 'settings',
+		'log'                 => array( 'type' => 'permalinks', 'id' => function () {
+			return 'permalinks';
+		} ),
+		'input_schema'        => array(
+			'type'       => 'object',
+			'properties' => array(
+				'structure'     => array( 'type' => 'string', 'description' => 'P. ej. /%postname%/.' ),
+				'category_base' => array( 'type' => 'string' ),
+				'tag_base'      => array( 'type' => 'string' ),
+				'confirm'       => array( 'type' => 'boolean', 'default' => false ),
+			),
+		),
+		'permission_callback' => $can,
+		'execute_callback'    => function ( $input = array() ) {
+			$input  = (array) $input;
+			$values = array( 'structure' => null, 'category_base' => null, 'tag_base' => null );
+			if ( isset( $input['structure'] ) ) {
+				$values['structure'] = spiral_mcp_permalink_normalize( $input['structure'] );
+			}
+			foreach ( array( 'category_base', 'tag_base' ) as $key ) {
+				if ( isset( $input[ $key ] ) ) {
+					$values[ $key ] = spiral_mcp_permalink_base( $key, $input[ $key ] );
+				}
+			}
+			foreach ( $values as $value ) {
+				if ( is_wp_error( $value ) ) {
+					return $value;
+				}
+			}
+			$current = array( 'structure' => (string) get_option( 'permalink_structure' ), 'category_base' => (string) get_option( 'category_base' ), 'tag_base' => (string) get_option( 'tag_base' ) );
+			$changes = array_diff_assoc( array_filter( $values, 'is_string' ), $current );
+			if ( ! $changes ) {
+				spiral_mcp_permalinks_flush( false );
+				$out = spiral_mcp_permalinks_out();
+				return $out + array( 'changed' => false, 'flushed' => true, 'warnings' => spiral_mcp_permalinks_warnings( $out ) );
+			}
+			$ok = spiral_mcp_require_confirm( $input, 'cambiar las URLs del sitio (' . implode( ', ', array_keys( $changes ) ) . ')' );
+			if ( is_wp_error( $ok ) ) {
+				return $ok;
+			}
+			$snapshot = spiral_mcp_snapshot_capture( 'permalinks', 'permalinks', 'update-permalinks' );
+			if ( is_wp_error( $snapshot ) ) {
+				return $snapshot;
+			}
+			spiral_mcp_permalinks_flush( spiral_mcp_permalinks_write( $values['structure'], $values['category_base'], $values['tag_base'] ) );
+			if ( function_exists( 'spiral_mcp_cache_purge' ) && spiral_mcp_setting( 'auto_purge' ) ) {
+				spiral_mcp_cache_purge( 'all' );
+			}
+			$out = spiral_mcp_permalinks_out();
+			return $out + array( 'changed' => true, 'flushed' => true, 'snapshot_id' => $snapshot, 'warnings' => spiral_mcp_permalinks_warnings( $out ) );
 		},
 		'meta'                => spiral_mcp_meta( false, false, true ),
 	) );

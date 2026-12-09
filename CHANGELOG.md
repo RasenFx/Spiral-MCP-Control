@@ -2,6 +2,15 @@
 
 Todos los cambios relevantes de Spiral-MCP-Control. Versionado [SemVer](https://semver.org/lang/es/).
 
+## [1.43.0] — sin publicar · Enlaces permanentes y recompilar el estilo sin iniciar sesión
+
+### Añadido
+- **Enlaces permanentes** (`get-permalinks`, `update-permalinks`; grupo `settings`). Sin argumentos, `update-permalinks` regenera las reglas de reescritura, como abrir Ajustes > Enlaces permanentes y guardar. Con `structure` (p. ej. `/%postname%/`), `category_base` o `tag_base` cambia las URLs: exige `confirm`, valida las etiquetas (debe llevar `%postname%` o `%post_id%`), escribe el `.htaccess` en Apache y guarda un snapshot (`permalinks`) que `restore-snapshot` deshace. Avisa si el servidor es nginx o si WordPress no puede escribir el `.htaccess`. Como hace wp-admin, tras un cambio las reglas se regeneran en la petición siguiente (`pending_flush`): en la misma faltarían las que añaden los plugins, entre ellas las de `/wp-json/`.
+- **Recompilar el estilo de YOOtheme sin iniciar sesión** (`create-recompile-url`). Devuelve un enlace firmado (30 minutos por defecto, máximo 120) que, abierto en cualquier navegador, compila el LESS con el `worker.js` del tema, igual que el Personalizador, y guarda el CSS (`css/theme.<blog>.css`, su versión RTL y las fuentes de Google en local). El resultado es idéntico byte a byte al del Personalizador. El enlace solo sirve para recompilar, deja de valer al guardar y comprueba que quien lo pidió conserva el permiso. Si el LESS tiene errores no se guarda nada y `get-style-status` los devuelve en `last_error`. Sigue haciendo falta un navegador (YOOtheme no tiene compilador en PHP), pero ya no una sesión de wp-admin; `recompile_url` (el Personalizador) se mantiene.
+
+### Cambiado
+- Skill `spiral-mcp-wordpress`: recompilar con `create-recompile-url` en lugar del Personalizador, y receta para los enlaces permanentes y los 404.
+
 ## [1.42.0] — sin publicar · Vinculación con el servicio RasenFx
 
 ### Añadido
