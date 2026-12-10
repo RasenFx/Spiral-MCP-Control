@@ -189,7 +189,7 @@ Leyenda: lectura = no cambia nada; escritura = se registra en la auditoría; des
 | `get-seo-settings` | lectura | section `"general" / "site_representation" / "content_types" / "taxonomies" / "archives" / "breadcrumbs" / "rss" / "social" / "verification" / "features" / "crawl"` |
 | `update-seo-settings` | escritura | **settings** `object` |
 | `get-site-settings` | lectura | — |
-| `update-site-settings` | escritura | blogname `string`, blogdescription `string`, show_on_front `"posts" / "page"`, page_on_front `integer`, page_for_posts `integer`, site_icon `integer`, timezone_string `string` |
+| `update-site-settings` | escritura | blogname `string`, blogdescription `string`, show_on_front `"posts" / "page"`, page_on_front `integer`, page_for_posts `integer`, site_icon `integer`, timezone_string `string`, blog_public `boolean`, confirm `boolean` |
 | `get-permalinks` | lectura | — |
 | `update-permalinks` | escritura | structure `string`, category_base `string`, tag_base `string`, confirm `boolean` |
 

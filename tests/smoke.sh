@@ -324,6 +324,19 @@ check 'update-site-settings' 200 snapshot_id
 eq 'update-site-settings: lema' blogdescription 'Lema de prueba smoke'
 call POST spiral-mcp/restore-snapshot "{\"id\":$(jget snapshot_id),\"confirm\":true}"
 check 'restore-snapshot (ajustes del sitio)' 200
+# Visibilidad para buscadores: cambiarla exige confirm y se deshace con su snapshot.
+call GET spiral-mcp/get-site-settings
+BLOG_PUBLIC=$(jget blog_public)
+[ "$BLOG_PUBLIC" = true ] && NOT_PUBLIC=false || NOT_PUBLIC=true
+call POST spiral-mcp/update-site-settings "{\"blog_public\":$NOT_PUBLIC}"
+[ "$STATUS" -ge 400 ] && ok 'update-site-settings: blog_public sin confirm se rechaza' || ko 'update-site-settings: blog_public sin confirm'
+call POST spiral-mcp/update-site-settings "{\"blog_public\":$NOT_PUBLIC,\"confirm\":true}"
+check 'update-site-settings (blog_public)' 200 snapshot_id
+eq 'update-site-settings: blog_public cambiado' blog_public "$NOT_PUBLIC"
+call POST spiral-mcp/restore-snapshot "{\"id\":$(jget snapshot_id),\"confirm\":true}"
+check 'restore-snapshot (blog_public)' 200
+call GET spiral-mcp/get-site-settings
+eq 'blog_public restaurado' blog_public "$BLOG_PUBLIC"
 call GET spiral-mcp/get-permalinks
 check 'get-permalinks' 200 server rest_url tags.0
 PERMA=$(jget structure)

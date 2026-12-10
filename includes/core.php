@@ -254,3 +254,39 @@ function spiral_mcp_error_status( WP_Error $error ) {
 	$error->add_data( ( is_array( $data ) ? $data : array() ) + array( 'status' => $status ) );
 	return $error;
 }
+
+/**
+ * Descubrimiento del MCP Adapter (mcp-adapter-discover-abilities): lista toda ability pública,
+ * la pueda ejecutar el usuario o no. A quien no es administrador se le quitan las que no son de
+ * Spiral (core/*, woocommerce/*, yoast-seo/*…) y cuyo permiso le deniega: si las ve, las prueba,
+ * recibe «Permission denied» y lo cuenta como un fallo del sitio. Las de Spiral y las que envuelve
+ * (catálogo) se quedan siempre: su permiso depende de la entrada (edit_post con un ID).
+ * Filtro spiral_mcp_hide_denied_abilities (false = no ocultar nada).
+ */
+function spiral_mcp_discover_hide_denied( $result, $args = array(), $tool_name = '' ) {
+	if ( ! in_array( $tool_name, array( 'mcp-adapter-discover-abilities', 'mcp-adapter/discover-abilities' ), true ) || ! is_array( $result ) || ! is_array( $result['abilities'] ?? null ) ) {
+		return $result;
+	}
+	if ( current_user_can( 'manage_options' ) || ! apply_filters( 'spiral_mcp_hide_denied_abilities', true ) ) {
+		return $result;
+	}
+	$catalog             = spiral_mcp_ability_catalog();
+	$result['abilities'] = array_values( array_filter( $result['abilities'], function ( $item ) use ( $catalog ) {
+		$name = is_array( $item ) ? (string) ( $item['name'] ?? '' ) : '';
+		if ( '' === $name || isset( $catalog[ $name ] ) || 0 === strpos( $name, 'mcp-adapter/' ) ) {
+			return true;
+		}
+		$ability = wp_get_ability( $name );
+		if ( ! $ability ) {
+			return true;
+		}
+		try {
+			$input = $ability->normalize_input();
+			return is_wp_error( $input ) || true === $ability->check_permissions( $input );
+		} catch ( Throwable $e ) {
+			return true;
+		}
+	} ) );
+	return $result;
+}
+add_filter( 'mcp_adapter_tool_call_result', 'spiral_mcp_discover_hide_denied', 10, 3 );

@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || exit;
 
 /** Opciones que se pueden leer y cambiar. */
 function spiral_mcp_site_settings_keys() {
-	return array( 'blogname', 'blogdescription', 'show_on_front', 'page_on_front', 'page_for_posts', 'site_icon', 'timezone_string' );
+	return array( 'blogname', 'blogdescription', 'show_on_front', 'page_on_front', 'page_for_posts', 'site_icon', 'timezone_string', 'blog_public' );
 }
 
 /** Ajustes actuales, con datos de ayuda (títulos de las páginas, URL del icono). */
@@ -27,10 +27,11 @@ function spiral_mcp_site_settings_out() {
 		'page_for_posts' => $out['page_for_posts'] ? get_the_title( $out['page_for_posts'] ) : null,
 	);
 	$out['site_icon_url']  = $out['site_icon'] ? get_site_icon_url() : null;
-	// Solo lectura: zona efectiva (también si se fijó con un desfase UTC), hora local y visibilidad para buscadores.
+	// La opción guarda "1" o "0": false = el sitio pide a los buscadores que no lo indexen.
+	$out['blog_public'] = (bool) $out['blog_public'];
+	// Solo lectura: zona efectiva (también si se fijó con un desfase UTC) y hora local.
 	$out['timezone']    = wp_timezone_string();
 	$out['local_time']  = current_time( 'Y-m-d\TH:i:sP' );
-	$out['blog_public'] = (bool) get_option( 'blog_public' );
 	return $out;
 }
 
@@ -272,7 +273,7 @@ add_action( 'wp_abilities_api_init', function () {
 
 	spiral_mcp_register_ability( 'spiral-mcp/get-site-settings', array(
 		'label'               => 'Leer los ajustes del sitio',
-		'description'         => 'Devuelve el nombre del sitio (blogname), la descripción corta (blogdescription), qué muestra la portada (show_on_front: "posts" = últimas entradas, "page" = una página), la página de inicio (page_on_front) y la de entradas (page_for_posts), con sus títulos, el icono del sitio (site_icon, ID de imagen, con su URL) y la zona horaria (timezone_string; "timezone" es la zona efectiva y "local_time", la hora local actual). Las fechas sin zona de las respuestas (date, modified) están en esa hora local. "blog_public": false significa que el sitio pide a los buscadores no indexarlo (solo lectura).',
+		'description'         => 'Devuelve el nombre del sitio (blogname), la descripción corta (blogdescription), qué muestra la portada (show_on_front: "posts" = últimas entradas, "page" = una página), la página de inicio (page_on_front) y la de entradas (page_for_posts), con sus títulos, el icono del sitio (site_icon, ID de imagen, con su URL) y la zona horaria (timezone_string; "timezone" es la zona efectiva y "local_time", la hora local actual). Las fechas sin zona de las respuestas (date, modified) están en esa hora local. "blog_public": false significa que el sitio pide a los buscadores no indexarlo (casilla «Disuadir a los motores de búsqueda» de Ajustes > Lectura): avisa al usuario si el sitio ya está en marcha; se cambia con spiral-mcp/update-site-settings.',
 		'category'            => 'spiral-mcp-settings',
 		'group'               => 'settings',
 		'input_schema'        => array( 'type' => 'object', 'properties' => new stdClass() ),
@@ -285,7 +286,7 @@ add_action( 'wp_abilities_api_init', function () {
 
 	spiral_mcp_register_ability( 'spiral-mcp/update-site-settings', array(
 		'label'               => 'Cambiar los ajustes del sitio',
-		'description'         => 'Cambia los ajustes enviados: blogname, blogdescription, show_on_front ("posts" o "page"), page_on_front y page_for_posts (IDs de páginas publicadas; 0 = ninguna), site_icon (ID de una imagen cuadrada de al menos 512×512 px; 0 = quitar) y timezone_string (zona IANA, p. ej. "Europe/Madrid"; cambia la hora con la que se muestran y programan las fechas, así que confírmalo con el usuario). Para usar una página como portada envía "show_on_front": "page" y "page_on_front". Antes guarda un snapshot ("snapshot_id").',
+		'description'         => 'Cambia los ajustes enviados: blogname, blogdescription, show_on_front ("posts" o "page"), page_on_front y page_for_posts (IDs de páginas publicadas; 0 = ninguna), site_icon (ID de una imagen cuadrada de al menos 512×512 px; 0 = quitar) y timezone_string (zona IANA, p. ej. "Europe/Madrid"; cambia la hora con la que se muestran y programan las fechas, así que confírmalo con el usuario) y blog_public (true = los buscadores pueden indexar el sitio; false = se les pide que no lo hagan, con noindex en todas las páginas: ponlo en true al lanzar el sitio y en false mientras está en construcción; cambia la visibilidad de todo el sitio en Google, así que confírmalo con el usuario y envía "confirm": true; después purga la caché entera). Para usar una página como portada envía "show_on_front": "page" y "page_on_front". Antes guarda un snapshot ("snapshot_id").',
 		'category'            => 'spiral-mcp-settings',
 		'group'               => 'settings',
 		'log'                 => array( 'type' => 'option', 'id' => function ( $in ) {
@@ -301,11 +302,14 @@ add_action( 'wp_abilities_api_init', function () {
 				'page_for_posts'  => array( 'type' => 'integer', 'minimum' => 0 ),
 				'site_icon'       => array( 'type' => 'integer', 'minimum' => 0 ),
 				'timezone_string' => array( 'type' => 'string', 'description' => 'Zona IANA, p. ej. Europe/Madrid, o UTC.' ),
+				'blog_public'     => array( 'type' => 'boolean', 'description' => 'true = indexable por los buscadores; false = disuadirlos. Cambiarlo exige "confirm": true.' ),
+				'confirm'         => array( 'type' => 'boolean', 'default' => false, 'description' => 'Solo hace falta para cambiar blog_public.' ),
 			),
 		),
 		'permission_callback' => $can,
 		'execute_callback'    => function ( $input = array() ) {
-			$values = array_intersect_key( (array) $input, array_flip( spiral_mcp_site_settings_keys() ) );
+			$input  = (array) $input;
+			$values = array_intersect_key( $input, array_flip( spiral_mcp_site_settings_keys() ) );
 			if ( ! $values ) {
 				return new WP_Error( 'spiral_mcp_nothing', 'Envía al menos uno de: ' . implode( ', ', spiral_mcp_site_settings_keys() ) . '.' );
 			}
@@ -343,6 +347,18 @@ add_action( 'wp_abilities_api_init', function () {
 					$values[ $key ] = sanitize_text_field( $values[ $key ] );
 				}
 			}
+			// Visibilidad para buscadores: la opción guarda "1" / "0". Cambiarla afecta a todo el sitio.
+			$visibility = false;
+			if ( isset( $values['blog_public'] ) ) {
+				$visibility = (bool) $values['blog_public'] !== (bool) get_option( 'blog_public' );
+				if ( $visibility ) {
+					$ok = spiral_mcp_require_confirm( $input, $values['blog_public'] ? 'permitir que los buscadores indexen el sitio' : 'pedir a los buscadores que no indexen el sitio' );
+					if ( is_wp_error( $ok ) ) {
+						return $ok;
+					}
+				}
+				$values['blog_public'] = $values['blog_public'] ? '1' : '0';
+			}
 
 			$snapshot = spiral_mcp_snapshot_capture( 'option', implode( ',', array_keys( $values ) ), 'update-site-settings' );
 			if ( is_wp_error( $snapshot ) ) {
@@ -350,6 +366,10 @@ add_action( 'wp_abilities_api_init', function () {
 			}
 			foreach ( $values as $key => $value ) {
 				update_option( $key, $value );
+			}
+			// El noindex va en todas las páginas: sin purgar, la caché seguiría sirviendo el anterior.
+			if ( $visibility && function_exists( 'spiral_mcp_cache_purge' ) && spiral_mcp_setting( 'auto_purge' ) ) {
+				spiral_mcp_cache_purge( 'all' );
 			}
 			return spiral_mcp_site_settings_out() + array( 'snapshot_id' => $snapshot, 'warnings' => $warnings );
 		},
